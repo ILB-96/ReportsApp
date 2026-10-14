@@ -64,7 +64,7 @@
                     <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
                     <ColumnDefinition Width="*" />
                     <!-- Gap -->
-                    <ColumnDefinition Width="20" />
+                    <ColumnDefinition Width="40" />
                     <!-- Pair #2 -->
                     <ColumnDefinition Width="Auto" SharedSizeGroup="Label" />
                     <ColumnDefinition Width="*" />
@@ -109,7 +109,18 @@
                 <!-- Row 3: ID / Driver license -->
                 <TextBlock Grid.Row="3" Grid.Column="0" Text="תעודת זהות:" VerticalAlignment="Center" Margin="0,5,8,0"/>
                 <ui:TextBox Grid.Row="3" Grid.Column="1" Text="{Binding View.DriverId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,5,0,0" HorizontalAlignment="Stretch" TextAlignment="Right"/>
-
+                <ui:Button Grid.Row="3" Grid.Column="2"
+                           Icon="{ui:SymbolIcon Search24}"
+                           ToolTip="חפש"
+                           Width="30" Height="30"
+                           MinWidth="0" MinHeight="0"
+                           Padding="0"
+                           Margin="0,5,0,0"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Appearance="Primary"
+                           Cursor="Hand"
+                           Click="Submit_Click"/>
                 <TextBlock Grid.Row="3" Grid.Column="3" Text="רישיון נהיגה:" VerticalAlignment="Center" Margin="0,5,8,0"/>
                 <ui:TextBox Grid.Row="3" Grid.Column="4" Text="{Binding View.DriverLicense, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,5,0,0" HorizontalAlignment="Stretch" TextAlignment="Right"/>
 

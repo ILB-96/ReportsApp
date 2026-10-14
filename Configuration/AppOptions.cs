@@ -15,6 +15,7 @@ public sealed class AppOptions
     public string ReservationPath { get; init; } = string.Empty;
     
     public string SignaturePath { get; init; } = string.Empty;
+    public string DepositionPath { get; init; } = string.Empty;
     
     public string StartFolder { get; init; } = "Docs";
     public string DriversFolder { get; init; } = "Drivers";

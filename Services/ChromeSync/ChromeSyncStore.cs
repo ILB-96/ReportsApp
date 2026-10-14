@@ -47,8 +47,6 @@ public sealed class ChromeSyncStore
 
         lock (_gate)
         {
-            _cookiesByOrigin.Clear();
-
             foreach (var kvp in cookiesByOrigin)
             {
                 if (!Uri.TryCreate(kvp.Key, UriKind.Absolute, out var uri))
@@ -66,9 +64,7 @@ public sealed class ChromeSyncStore
 
                 _cookiesByOrigin[uri.GetLeftPart(UriPartial.Authority)] = filteredCookies;
             }
-
-            _sessionStorageByOrigin.Clear();
-
+            
             if (sessionStorageByOrigin is not null)
             {
                 foreach (var kvp in sessionStorageByOrigin)

@@ -15,4 +15,6 @@ public sealed class TemplateCatalog(IOptions<AppOptions> options) : ITemplateCat
 
     public string SignatureTemplate(string brand)
         => _options.SignaturePath.Replace("{brand}", brand);
+    public string DepositionTemplate()
+        => _options.DepositionPath;
 }

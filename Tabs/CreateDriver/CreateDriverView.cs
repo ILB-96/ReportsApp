@@ -122,10 +122,10 @@ public sealed partial class CreateDriverView : INotifyPropertyChanged
     public void FillFromDriver(BetterwayDriver driver)
     {
         AccountFullName = driver.Name;
-        DriverId = driver.IdNumber ?? DriverId;
+        DriverId = driver.IdNumber ?? DriverId.Trim();
         DriverLicense = driver.LicenseNumber ?? DriverLicense;
         Email = driver.Email ?? Email;
-        Phone = driver.PhoneNumber ?? Phone;
+        Phone = driver.PhoneNumber ?? Phone.Trim();
         Address = driver.Street ?? Address;
         House = driver.HouseNumber ?? House;
         City = driver.City ?? City;
@@ -151,10 +151,10 @@ public sealed partial class CreateDriverView : INotifyPropertyChanged
         ReservationNumber = draft.ReservationNumber;
         ReportNumber = draft.ReportNumber;
         AccountFullName = draft.AccountFullName;
-        DriverId = draft.DriverId;
+        DriverId = draft.DriverId.Trim();
         DriverLicense = draft.DriverLicense;
         Email = draft.Email;
-        Phone = draft.Phone;
+        Phone = draft.Phone.Trim();
         Address = draft.Address;
         House = draft.House;
         City = draft.City;
@@ -193,8 +193,8 @@ public sealed partial class CreateDriverView : INotifyPropertyChanged
             ServiceType = ServiceType.Trim(),
             CarLicense = CarLicense,
             AccountFullName = AccountFullName,
-            DriverId = DriverId,
-            Phone = Phone,
+            DriverId = DriverId.Trim(),
+            Phone = Phone.Trim(),
             ReportStartDate = ReportStartDate,
             ReportEndDate = ReportEndDate,
             DriverLicense = DriverLicense,

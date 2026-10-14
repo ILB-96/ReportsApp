@@ -17,6 +17,7 @@ public sealed class DriverSubmission
     public required string City { get; init; }
     public required string Email { get; init; }
     public required string PostalCode { get; init; }
+    public string? Municipality { get; init; }
 
     public required string ReservationNumber { get; init; }
     public required string CreatedOn { get; init; }

@@ -24,7 +24,7 @@ public sealed record DriverData(
     string PassportLink,
     string ContractLink,
     string CustomerLink,
-    string  PickupLink,
+    string PickupLink,
     string ReturnLink,
     string ReportCity,
     string ReportAddress,

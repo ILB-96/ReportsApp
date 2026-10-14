@@ -61,40 +61,44 @@ public partial class CreateDriverPage : Page
                 cancelable: true);
             var ct = scope.Token;
             var (draft, reservation) = await _driverDraftService.LoadDraftAsync(View.ToDraftRequest(), ct);
-            View.FillFromReservation(reservation);
-            View.FillFromDraft(draft);
 
-            var driversResult = await _betterwayDriverSearch.SearchAllProfilesAsync(draft.Phone, ct);
-
-
-            DriverSearchHit? chosen = null;
-            switch (driversResult.AllHits.Count)
+            if (string.IsNullOrWhiteSpace(View.DriverId))
             {
-                case 1:
+                View.FillFromReservation(reservation);
+                View.FillFromDraft(draft);
+                
+                var driversResult = await _betterwayDriverSearch.SearchAllProfilesAsync(draft.Phone, ct);
+
+
+                DriverSearchHit? chosen = null;
+                switch (driversResult.AllHits.Count)
                 {
-                    chosen = driversResult.AllHits[0];
-                    var profilesList = string.Join(", ", driversResult.ProfilesWithMatch);
-                    MessageBox.Show(
-                        $"Driver found in: {profilesList}",
-                        "Driver found!",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Information);
-                    break;
+                    case 1:
+                    {
+                        chosen = driversResult.AllHits[0];
+                        var profilesList = string.Join(", ", driversResult.ProfilesWithMatch);
+                        MessageBox.Show(
+                            $"Driver found in: {profilesList}",
+                            "Driver found!",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Information);
+                        break;
+                    }
+                    case > 1:
+                    {
+                        var picked = await PickDriverAsync(driversResult.AllHits);
+                        if (picked is null) return; 
+                        chosen = picked;
+                        break;
+                    }
                 }
-                case > 1:
+
+                if (chosen is not null)
                 {
-                    var picked = await PickDriverAsync(driversResult.AllHits);
-                    if (picked is null) return; 
-                    chosen = picked;
-                    break;
+                    View.FillFromDriver(chosen.Driver);
                 }
             }
-
-            if (chosen is not null)
-            {
-                View.FillFromDriver(chosen.Driver);
-            }
-
+            
             var clientsResult = await _betterwayClientSearch.SearchAllProfilesAsync(View.DriverId, ct);
 
             if (clientsResult.AllHits.Count >= 1)
@@ -106,7 +110,7 @@ public partial class CreateDriverPage : Page
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
             }
-
+            
             ct.ThrowIfCancellationRequested();
             View.ShowData();
         }

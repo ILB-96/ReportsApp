@@ -8,6 +8,7 @@ public sealed class CreateDriverDraft
     public required string CarLicense { get; init; }
     public required string ReservationNumber { get; init; }
     public required string ReportNumber { get; init; }
+    public required string ReportCity { get; init; }
     public required string AccountFullName { get; init; }
     public required string DriverId { get; init; }
     public required string DriverLicense { get; init; }

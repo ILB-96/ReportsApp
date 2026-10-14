@@ -9,6 +9,7 @@
         xmlns:tabs.CreateReservation="clr-namespace:Reports.Tabs.CreateReservation"
         xmlns:tabs.CreateIncident="clr-namespace:Reports.Tabs.CreateIncident"
         xmlns:tabs.CreateAgreement="clr-namespace:Reports.Tabs.CreateAgreement"
+        xmlns:tabs.CreateDeposition="clr-namespace:Reports.Tabs.CreateDeposition"
         FlowDirection="RightToLeft"
         Title="FinesDesk"
         MinWidth="300"
@@ -89,6 +90,15 @@
                                        FocusVisualStyle="{x:Null}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="VehicleCarParking16"/>
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="תצהיר"
+                                       Tag="DepositionForm"
+                                       NavigationCacheMode="Disabled"
+                                       TargetPageType="{x:Type tabs.CreateDeposition:CreateDeposition}"
+                                       FocusVisualStyle="{x:Null}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="PositionToFront20"/>
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
                 <ui:NavigationViewItem Content="קיצורים"

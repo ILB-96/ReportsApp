@@ -1,8 +1,14 @@
 ﻿using System.ComponentModel;
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using System.Windows;
 using Reports.Services.Crm;
+using FuzzySharp;
+using FuzzySharp.SimilarityRatio;
+using FuzzySharp.SimilarityRatio.Scorer.Composite;
+using Process = FuzzySharp.Process;
 
 namespace Reports.Tabs.CreateIncident;
 
@@ -150,65 +156,50 @@ public sealed partial class CreateIncidentView : INotifyPropertyChanged
         );
     }
     
+    private const int MinScore = 65;
+    private const int AmbiguityGap = 3;
+
+    private static int Score(string a, string b) =>
+        (Fuzz.TokenSortRatio(a, b) + Fuzz.TokenSetRatio(a, b)) / 2;
+
     private string? ResolveReportReasonId()
     {
         var dict = Municipality.Contains("תל אביב") ? TelAvivReportReasonByName : OthersReportReasonByName2;
         var typed = NormalizeReason(ReportReason);
         if (typed.Length == 0) return null;
 
-        string? bestKey = null;
-        double bestScore = 0;
+        var ranked = dict.Keys
+            .Where(k => k.Length > 0)
+            .Select(k => (Key: k, Score: Score(typed, NormalizeReason(k))))
+            .OrderByDescending(x => x.Score)
+            .ToList();
 
-        foreach (var kv in dict)
-        {
-            if (kv.Key.Length == 0) continue;
-            var score = Similarity(typed, NormalizeReason(kv.Key));
-            if (score > bestScore) { bestScore = score; bestKey = kv.Key; }
-        }
+        if (ranked.Count == 0 || ranked[0].Score < MinScore) return null;
 
-        if (bestKey is null || bestScore < 0.6) return null;
+        var best = ranked[0];
+        var bestId = dict[best.Key];
 
-        ReportReason = bestKey;          // snap the box to the matched name so you SEE what got picked
-        return dict[bestKey];
+        var rival = ranked.Skip(1).FirstOrDefault(r => dict[r.Key] != bestId);
+        if (rival.Key is not null && best.Score - rival.Score < AmbiguityGap) return null;
+
+        ReportReason = best.Key;
+        return bestId;
     }
 
     private static string NormalizeReason(string? s)
     {
         if (string.IsNullOrWhiteSpace(s)) return "";
-        s = s.Trim();
-        // drop leading enumerator like "א. " / "ב. "
-        if (s.Length > 2 && s[1] == '.' ) s = s[2..].TrimStart();
-        // drop trailing "(א)" variant marker
-        if (s.EndsWith("(א)")) s = s[..^3].TrimEnd();
-        // collapse internal whitespace
-        return string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        s = s.Trim()
+            .Replace('״', '"')
+            .Replace('׳', '\'');
+        s = Regex.Replace(s, @"^[א-ת]\.\s*", "");        // leading "א. "
+        s = Regex.Replace(s, @"\(א\)\s*$", "");           // trailing "(א)"
+        s = Regex.Replace(s, @"[^\p{L}\p{N}\s]", " ");    // punctuation, slashes, quotes → space
+        return Regex.Replace(s, @"\s+", " ").Trim();
     }
 
-    private static double Similarity(string a, string b)
-    {
-        if (a == b) return 1.0;
-        // strong signal: one contains the other (your case — typed is a substring of the key)
-        if (a.Contains(b) || b.Contains(a)) return 0.95;
-
-        // fall back to Levenshtein ratio
-        int dist = Levenshtein(a, b);
-        int max = Math.Max(a.Length, b.Length);
-        return max == 0 ? 0 : 1.0 - (double)dist / max;
-    }
-
-    private static int Levenshtein(string a, string b)
-    {
-        var d = new int[a.Length + 1, b.Length + 1];
-        for (int i = 0; i <= a.Length; i++) d[i, 0] = i;
-        for (int j = 0; j <= b.Length; j++) d[0, j] = j;
-        for (int i = 1; i <= a.Length; i++)
-            for (int j = 1; j <= b.Length; j++)
-            {
-                int cost = a[i - 1] == b[j - 1] ? 0 : 1;
-                d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + cost);
-            }
-        return d[a.Length, b.Length];
-    }
+    
+    
     public void Reset()
     {
         var props = GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
@@ -231,7 +222,6 @@ public sealed partial class CreateIncidentView : INotifyPropertyChanged
         ["במקום שהחניה בו נאסרה"] = "2be2af5f-ddd0-ea11-a812-000d3aafe1cf",
         ["הכנסה, נהיגה, השארה של רכב בגן ללא היתר מראש העיריה"] = "4745a881-5908-ee11-8f6e-000d3aad35f2",
         ["העמדת את הרכב במקום חניה לרכב מורשה"] = "139f3535-ddd0-ea11-a812-000d3aafe1cf",
-        ["העמדת/ החנית את הרכב במקום בו החניה אסורה על פי תמרור אין עצירה"] = "b74ea847-dcd0-ea11-a812-000d3aafe1cf",
         ["העמדת/ החנית את הרכב במקום המתיר חניה לכלי רכב מסוימים ובשעות מסוימות"] = "5e67b041-ddd0-ea11-a812-000d3aafe1cf",
         ["העמדת/ החנית את הרכב במקום חניה המיועד לרכב של נכה"] = "3633da7d-ddd0-ea11-a812-000d3aafe1cf",
         ["העמדת/ החנית את הרכב בנתיב שיועד לתחבורה ציבורית ובתחום תחנת אוטובוסים"] = "0b01b44d-ddd0-ea11-a812-000d3aafe1cf",
@@ -263,6 +253,7 @@ public sealed partial class CreateIncidentView : INotifyPropertyChanged
         ["העמדת/ החנית את הרכב בנתיב שיועד לתחבורה ציבורית ובתחום תחנת אוטובוסים(א)"] = "9aa94c7c-1cab-ed11-aad0-6045bd8c985b",
         ["העמדת/החנית את רכבך הנ״ל בתחום תחנת אוטובוסים ו/או נתיב תחבורה ציבורית לפי סעיף 72 (א) (12) לתקנות ה תעבורה"] = "9aa94c7c-1cab-ed11-aad0-6045bd8c985b",
         ["העמדת/ החנית את הרכב מבלי ששילמת אגרת חניה(א)"] = "9ca94c7c-1cab-ed11-aad0-6045bd8c985b",
+        ["חניה ללא תשלום אגרת חניה"] = "9ca94c7c-1cab-ed11-aad0-6045bd8c985b",
         ["במקום חניה מסודר החנית את רכבך בלי ששלמת אגרת הסדר חניה"] = "9ca94c7c-1cab-ed11-aad0-6045bd8c985b",
         ["מבלי ששולמה אגרת החניה במקום חניה מוסדר כאמור בחוק העזר."] = "9ca94c7c-1cab-ed11-aad0-6045bd8c985b",
         ["העמדת/ החנית את רכבך במקום חניה והוא אינו שייך לסוג הרכב שחנייתו שם הותרה(א)"] = "9ea94c7c-1cab-ed11-aad0-6045bd8c985b",

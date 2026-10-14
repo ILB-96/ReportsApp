@@ -83,6 +83,7 @@ public sealed class DriverDraftService(
             AccountFullName = data.AccountFullName,
             DriverId = data.DriverId,
             DriverLicense = data.DriverLicense,
+            ReportCity = data.ReportCity,
             Email = data.Email,
             Phone = data.Phone,
             Address = data.Address,

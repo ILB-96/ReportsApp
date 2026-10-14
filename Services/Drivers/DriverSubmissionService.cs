@@ -112,7 +112,7 @@ public sealed class DriverSubmissionService(
             pdfsToMerge.Add(agreement);
         }
 
-        await fileDownloader.MergePdfsAsync(pdfsToMerge, Path.Combine(accountFolder, "merged.pdf"), deleteSources: true, ct);
+        await fileDownloader.MergePdfsAsync(pdfsToMerge, Path.Combine(accountFolder, "contract.pdf"), deleteSources: true, ct);
         
         // shellService.OpenDirectory(accountFolder);
         
@@ -208,11 +208,21 @@ public sealed class DriverSubmissionService(
         // start must not precede the range start (when a start is known)
         if (rangeStart is { } rs && start < rs)
         {
-            var ok = MessageBox.Show(
-                $"Start date ({start:dd/MM/yyyy HH:mm}) is outside the {rangeLabel} range (starts {rs:dd/MM/yyyy}).\nContinue?",
-                "Warning",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
+            var ok = Application.Current.Dispatcher.Invoke(() =>
+            {
+                var owner = Application.Current.Windows
+                                .OfType<Window>()
+                                .FirstOrDefault(w => w.IsActive)
+                            ?? Application.Current.MainWindow;
+
+                return MessageBox.Show(
+                    owner,
+                    $"Start date ({start:dd/MM/yyyy HH:mm}) is outside the {rangeLabel} range (starts {rs:dd/MM/yyyy}).\nContinue?",
+                    "Warning",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+            });
+            
             if (ok != MessageBoxResult.Yes)
             {
                 throw new InvalidOperationException(
@@ -226,11 +236,21 @@ public sealed class DriverSubmissionService(
         // end must not exceed the range end — but null end = open, so skip the check
         if (rangeEnd is { } re && end > re)
         {
-            var ok = MessageBox.Show(
-                $"End date ({end:dd/MM/yyyy HH:mm}) is outside the {rangeLabel} range (ends {re:dd/MM/yyyy}).\nContinue?",
-                "Warning",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning);
+            var ok = Application.Current.Dispatcher.Invoke(() =>
+            {
+                var owner = Application.Current.Windows
+                                .OfType<Window>()
+                                .FirstOrDefault(w => w.IsActive)
+                            ?? Application.Current.MainWindow;
+
+                return MessageBox.Show(
+                    owner,
+                    $"End date ({end:dd/MM/yyyy HH:mm}) is outside the {rangeLabel} range (ends {re:dd/MM/yyyy}).\nContinue?",
+                    "Warning",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+            });
+
             if (ok != MessageBoxResult.Yes)
             {
                 throw new InvalidOperationException(

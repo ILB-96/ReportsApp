@@ -12,6 +12,7 @@ using Reports.Services.Agreement;
 using Reports.Services.BetterwayApi;
 using Reports.Services.ChromeSync;
 using Reports.Services.Crm;
+using Reports.Services.Deposition;
 using Reports.Services.Drivers;
 using Reports.Services.Email;
 using Reports.Services.Email.CustomerRequests;
@@ -24,6 +25,7 @@ using Reports.Services.Templates;
 using Reports.Tabs;
 using Reports.Tabs.CreateAgreement;
 using Reports.Tabs.CreateIncident;
+using Reports.Tabs.CreateDeposition;
 using Reports.Tabs.CreateReservation;
 using Wpf.Ui.Abstractions;
 using MessageBox = System.Windows.MessageBox;
@@ -46,7 +48,7 @@ public partial class App : Application
         );
         DispatcherUnhandledException += (s, args) =>
         {
-            MessageBox.Show("משהו השתבש. השגיאה נרשמה.");
+            MessageBox.Show(args.Exception.ToString(), "Unhandled");
             args.Handled = true;      // משאיר את האפליקציה בחיים
         };
 
@@ -79,6 +81,9 @@ public partial class App : Application
                 services.Configure<AppOptions>(ctx.Configuration.GetSection("App"));
                 services.AddSingleton<INavigationViewPageProvider, DependencyInjectionPageProvider>();
                 services.AddSingleton<CreateDriverPage>();
+                services.AddSingleton<CreateDeposition>();
+                services.AddSingleton<IDepositionGenerator, DepositionGenerator>();
+                services.AddSingleton<IDepositionSubmissionService, DepositionSubmissionService>();
                 services.AddSingleton<CreateReservationPage>();
                 services.AddSingleton<CreateIncident>();
                 services.AddSingleton<IDriverDraftService, DriverDraftService>();
