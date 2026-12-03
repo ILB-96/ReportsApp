@@ -9,6 +9,7 @@ using Reports.Services.BetterwayApi;
 using Reports.Services.Files;
 using Reports.Services.Reservation;
 using Reports.Services.Templates;
+using Reports.Services.UI;
 using Reports.Utilities;
 namespace Reports.Services.Drivers;
 
@@ -24,7 +25,8 @@ public sealed class DriverSubmissionService(
     IDocxTemplateGenerator docxTemplateGenerator,
     IBetterwayDriverApi betterwayDriverApi,
     IBetterwayVehicleSearch betterwayVehicleSearch,
-    IAgreementGenerator agreementGenerator)
+    IAgreementGenerator agreementGenerator,
+    INotificationService notifications)
     : IDriverSubmissionService
 {
     public async Task<DriverSubmissionResult> SubmitAsync(DriverSubmission submission, ReservationReceipt reservation,bool createDriver = true, CancellationToken ct = default)
@@ -155,29 +157,29 @@ public sealed class DriverSubmissionService(
     private async Task ValidateSubmission(DriverSubmission submission, BetterwayProfile profile)
     {
         if (submission.ReportStartDate == submission.ReportEndDate)
-            throw new InvalidOperationException("שנה טווח חוזה.");
+            throw new UserFacingException("תאריך ההתחלה ותאריך הסיום זהים — שנה את טווח החוזה.");
         
         var fields = new Dictionary<string, string>
         {
-            ["CarLicense"] = submission.CarLicense,
-            ["AccountFullName"] = submission.AccountFullName,
-            ["DriverId"] = submission.DriverId,
-            ["Phone"] = submission.Phone,
-            ["ReportStartDate"] = submission.ReportStartDate,
-            ["ReportEndDate"] = submission.ReportEndDate,
-            ["DriverLicense"] = submission.DriverLicense,
-            ["Address"] = submission.Address,
-            ["House"] = submission.House,
-            ["City"] = submission.City,
-            ["Email"] = submission.Email,
-            ["PostalCode"] = submission.PostalCode,
-            ["ServiceType"] = submission.ServiceType,
-            ["CreatedOn"] = submission.CreatedOn
+            ["לוחית רישוי"] = submission.CarLicense,
+            ["שם מלא"] = submission.AccountFullName,
+            ["תעודת זהות"] = submission.DriverId,
+            ["טלפון"] = submission.Phone,
+            ["תאריך התחלה"] = submission.ReportStartDate,
+            ["תאריך סיום"] = submission.ReportEndDate,
+            ["רישיון נהיגה"] = submission.DriverLicense,
+            ["כתובת"] = submission.Address,
+            ["מספר בית"] = submission.House,
+            ["עיר"] = submission.City,
+            ["אימייל"] = submission.Email,
+            ["מיקוד"] = submission.PostalCode,
+            ["סוג שירות"] = submission.ServiceType,
+            ["תאריך יצירה"] = submission.CreatedOn
         };
 
         var missing = fields.FirstOrDefault(x => string.IsNullOrWhiteSpace(x.Value));
         if (!string.IsNullOrWhiteSpace(missing.Key))
-            throw new InvalidOperationException($"חסר שדה: {missing.Key}.");
+            throw new UserFacingException($"חסר שדה: {missing.Key}.");
         
         var start = ParseReportDate(submission.ReportStartDate, "תאריך התחלה");
         var end   = ParseReportDate(submission.ReportEndDate,   "תאריך סיום");
@@ -186,7 +188,7 @@ public sealed class DriverSubmissionService(
         
         var vehicle = await betterwayVehicleSearch.FindByPlateAsync(profile, NormalizePlate(submission.CarLicense));
         if (vehicle is null)
-            throw new InvalidOperationException($"Car not found : {submission.CarLicense}");
+            throw new UserFacingException($"הרכב {submission.CarLicense} לא נמצא ב-Betterway.");
         
         DateTime? rangeStart;
         DateTime? rangeEnd;
@@ -208,54 +210,27 @@ public sealed class DriverSubmissionService(
         // start must not precede the range start (when a start is known)
         if (rangeStart is { } rs && start < rs)
         {
-            var ok = Application.Current.Dispatcher.Invoke(() =>
-            {
-                var owner = Application.Current.Windows
-                                .OfType<Window>()
-                                .FirstOrDefault(w => w.IsActive)
-                            ?? Application.Current.MainWindow;
+            var ok = await notifications.ConfirmAsync(
+                "תאריך מחוץ לטווח",
+                $"תאריך ההתחלה ({start:dd/MM/yyyy HH:mm}) לפני תחילת {rangeLabel} ({rs:dd/MM/yyyy}).\nלהמשיך בכל זאת?",
+                "המשך", "חזור לעריכה");
 
-                return MessageBox.Show(
-                    owner,
-                    $"Start date ({start:dd/MM/yyyy HH:mm}) is outside the {rangeLabel} range (starts {rs:dd/MM/yyyy}).\nContinue?",
-                    "Warning",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning);
-            });
-            
-            if (ok != MessageBoxResult.Yes)
-            {
-                throw new InvalidOperationException(
+            if (!ok)
+                throw new UserFacingException(
                     $"תאריך ההתחלה ({start:dd/MM/yyyy HH:mm}) מחוץ לטווח {rangeLabel} (מתחיל {rs:dd/MM/yyyy}).");
-            }
         }
-        
-
-
 
         // end must not exceed the range end — but null end = open, so skip the check
         if (rangeEnd is { } re && end > re)
         {
-            var ok = Application.Current.Dispatcher.Invoke(() =>
-            {
-                var owner = Application.Current.Windows
-                                .OfType<Window>()
-                                .FirstOrDefault(w => w.IsActive)
-                            ?? Application.Current.MainWindow;
+            var ok = await notifications.ConfirmAsync(
+                "תאריך מחוץ לטווח",
+                $"תאריך הסיום ({end:dd/MM/yyyy HH:mm}) אחרי סיום {rangeLabel} ({re:dd/MM/yyyy}).\nלהמשיך בכל זאת?",
+                "המשך", "חזור לעריכה");
 
-                return MessageBox.Show(
-                    owner,
-                    $"End date ({end:dd/MM/yyyy HH:mm}) is outside the {rangeLabel} range (ends {re:dd/MM/yyyy}).\nContinue?",
-                    "Warning",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning);
-            });
-
-            if (ok != MessageBoxResult.Yes)
-            {
-                throw new InvalidOperationException(
-                    $"תאריך ההתחלה ({end:dd/MM/yyyy HH:mm}) מחוץ לטווח {rangeLabel} (מסתיים {re:dd/MM/yyyy}).");
-            }
+            if (!ok)
+                throw new UserFacingException(
+                    $"תאריך הסיום ({end:dd/MM/yyyy HH:mm}) מחוץ לטווח {rangeLabel} (מסתיים {re:dd/MM/yyyy}).");
         }
     }
 

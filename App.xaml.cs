@@ -27,8 +27,12 @@ using Reports.Tabs.CreateAgreement;
 using Reports.Tabs.CreateIncident;
 using Reports.Tabs.CreateDeposition;
 using Reports.Tabs.CreateReservation;
+using Wpf.Ui;
 using Wpf.Ui.Abstractions;
+using Reports.Resources;
+using Reports.Services.UI;
 using MessageBox = System.Windows.MessageBox;
+using MessageBoxButton = System.Windows.MessageBoxButton;
 
 namespace Reports;
 
@@ -48,12 +52,22 @@ public partial class App : Application
         );
         DispatcherUnhandledException += (s, args) =>
         {
-            MessageBox.Show(args.Exception.ToString(), "Unhandled");
+            // Full details go to the log; the user gets a short Hebrew message.
+            var notifications = Services?.GetService<INotificationService>();
+            if (notifications is not null)
+                notifications.Error(args.Exception, UiText.UnexpectedError);
+            else
+            {
+                AppLog.Error(args.Exception, "Unhandled (startup)");
+                MessageBox.Show(UiText.UnexpectedError, "FinesDesk", MessageBoxButton.OK, MessageBoxImage.Error,
+                    System.Windows.MessageBoxResult.OK, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+            }
             args.Handled = true;      // משאיר את האפליקציה בחיים
         };
 
         TaskScheduler.UnobservedTaskException += (s, args) =>
         {
+            AppLog.Error(args.Exception, "Unobserved task exception");
             args.SetObserved();
         };
 
@@ -80,6 +94,10 @@ public partial class App : Application
             {
                 services.Configure<AppOptions>(ctx.Configuration.GetSection("App"));
                 services.AddSingleton<INavigationViewPageProvider, DependencyInjectionPageProvider>();
+                services.AddSingleton<IContentDialogService, ContentDialogService>();
+                services.AddSingleton<NotificationService>();
+                services.AddSingleton<INotificationService>(sp => sp.GetRequiredService<NotificationService>());
+                services.AddSingleton<UserSettingsService>();
                 services.AddSingleton<CreateDriverPage>();
                 services.AddSingleton<CreateDeposition>();
                 services.AddSingleton<IDepositionGenerator, DepositionGenerator>();
@@ -94,6 +112,7 @@ public partial class App : Application
                 
                 services.AddSingleton<IBetterwayVehicleSearch, BetterwayVehicleSearch>();
                 services.AddSingleton<IDriverSubmissionService, DriverSubmissionService>();
+                services.AddSingleton<DriverLookupFlow>();
                 services.AddSingleton<ICrmBrandResolver, CrmBrandResolver>();
                 services.AddSingleton<IDriverPaths, DriverPaths>();
                 services.AddSingleton<ITemplateCatalog, TemplateCatalog>();
@@ -110,7 +129,6 @@ public partial class App : Application
                 services.AddSingleton<CreateCustomerRequest>();
                 services.AddSingleton<CreateOperationMail>();
                 services.AddSingleton<CreateAgreement>();
-                services.AddSingleton<ReservationForm>();
                 services.AddSingleton<ShortcutsPage>();
                 services.AddSingleton<ChromeSyncStore>();
                 services.AddHostedService<ChromeTabsListener>();

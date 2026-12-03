@@ -3,6 +3,9 @@ using Reports.Services.Crm;
 using Reports.Services.GotoTech;
 using Reports.Services.Reservation;
 
+using Reports.Resources;
+using Reports.Services.UI;
+
 namespace Reports.Services.Drivers;
 
 public interface IDriverDraftService
@@ -21,17 +24,16 @@ public sealed class DriverDraftService(
         CreateDriverRequest request, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.Url))
-            throw new InvalidOperationException("URL is required.");
+            throw new UserFacingException("יש להזין קישור ל-CRM.");
 
         var brand = brandResolver.ServiceTypeFromUrl(request.Url);
         if (string.IsNullOrWhiteSpace(brand))
-            throw new InvalidOperationException("Could not determine service type from URL.");
+            throw new UserFacingException("לא ניתן לזהות את המותג מהקישור. ודא שזה קישור CRM תקין.");
 
         var cookies = cookieProvider.GetCookiesForUrl(request.Url);
 
         if (cookies.Count == 0)
-            throw new InvalidOperationException(
-                "No CRM cookies were found for this URL. Open the CRM tab in Chrome and try again.");
+            throw new UserFacingException(UiText.NoCrmCookies);
 
         var baseUri = brandResolver.BaseUri(brand);
 
@@ -42,7 +44,7 @@ public sealed class DriverDraftService(
         var (accountId, isLeasing, contactId, partial) = CrmParsers.ParseIncident(incident, brand);
 
         if (string.IsNullOrWhiteSpace(accountId))
-            throw new InvalidOperationException("Account Link is missing.");
+            throw new UserFacingException("בקייס חסר קישור ללקוח.");
 
         // The reservation number comes from the incident, so the GoTo Tech lookup
         // doesn't need to wait for the CRM account/contact fetch. Start both.

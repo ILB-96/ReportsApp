@@ -1,166 +1,120 @@
-﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using Reports.Services.Agreement;
-using Reports.Services.BetterwayApi;
+using Reports.Resources;
 using Reports.Services.ChromeSync;
 using Reports.Services.Crm;
-using Reports.Services.Drivers;
-using Reports.Services.Templates;
-using Reports.Tabs.CreateDeposition;
-using Reports.Utilities;
-using Wpf.Ui.Controls;
-using MessageBox = System.Windows.MessageBox;
-using MessageBoxButton = System.Windows.MessageBoxButton;
 using Reports.Services.Deposition;
+using Reports.Services.Drivers;
+using Reports.Services.UI;
+using Reports.ViewModels;
 
-namespace Reports.Tabs.CreateDeposition
+namespace Reports.Tabs.CreateDeposition;
+
+public partial class CreateDeposition : Page
 {
-    public partial class CreateDeposition : Page
+    private readonly ICrmBrandResolver _brandResolver;
+    private readonly DriverLookupFlow _lookup;
+    private readonly IDepositionSubmissionService _depositionSubmissionService;
+    private readonly INotificationService _notifications;
+
+    public ChromeSyncStore SyncStore { get; }
+    public IReadOnlyList<string> ServiceTypes { get; }
+    public CreateDepositionView View { get; } = new();
+
+    public CreateDeposition(
+        ChromeSyncStore syncStore,
+        ICrmBrandResolver brandResolver,
+        DriverLookupFlow lookup,
+        IDepositionSubmissionService depositionSubmissionService,
+        INotificationService notifications)
     {
-        private readonly IDriverDraftService _driverDraftService;
-        private readonly IDriverSubmissionService _driverSubmissionService;
-        private readonly ICrmBrandResolver _brandResolver;
-        private readonly IBetterwayDriverSearch _betterwayDriverSearch;
-        private readonly IDepositionSubmissionService _depositionSubmissionService;
-        
-        public ChromeSyncStore SyncStore { get; }
-        public IReadOnlyList<string> ServiceTypes { get; }
+        InitializeComponent();
 
-        public CreateDepositionView View { get; }
+        _brandResolver = brandResolver;
+        _lookup = lookup;
+        _depositionSubmissionService = depositionSubmissionService;
+        _notifications = notifications;
 
-        public CreateDeposition(
-            ChromeSyncStore syncStore,
-            ICrmBrandResolver brandResolver,
-            IDriverDraftService driverDraftService,
-            IDriverSubmissionService driverSubmissionService,
-            IBetterwayDriverSearch betterwayDriverSearch,
-            IDepositionSubmissionService depositionSubmissionService)
+        ServiceTypes = _brandResolver.ServiceTypes;
+        SyncStore = syncStore;
+
+        DataContext = this;
+    }
+
+    private async void Submit_Click(object sender, RoutedEventArgs e)
+    {
+        if (!FocusHelper.ValidateAndFocus(this, View, DriverFormViewModel.UrlStep)) return;
+
+        try
         {
-            InitializeComponent();
+            using var scope = Loading.BeginScope(UiText.FetchingDriver, UiText.MayTakeSeconds, cancelable: true);
+            var ct = scope.Token;
 
-            _brandResolver = brandResolver;
-            _driverDraftService = driverDraftService;
-            _driverSubmissionService = driverSubmissionService;
-            _betterwayDriverSearch = betterwayDriverSearch;
-            _depositionSubmissionService = depositionSubmissionService;
+            var (draft, reservation) = await _lookup.LoadDraftAsync(View.ToDraftRequest(), ct);
+            View.ClearFields(keepUrl: true);
+            View.FillFromReservation(reservation);
+            View.FillFromDraft(draft);
 
-            ServiceTypes = _brandResolver.ServiceTypes;
-            SyncStore = syncStore;
-            View = new CreateDepositionView();
+            var hit = await _lookup.FindExistingDriverAsync(draft.Phone, ct);
+            if (hit is not null) View.FillFromDriver(hit.Driver);
 
-            DataContext = this;
+            ct.ThrowIfCancellationRequested();
+            GoTo(DriverFormViewModel.DriverStep);
         }
-
-
-        private async void Submit_Click(object sender, RoutedEventArgs e)
+        catch (Exception ex)
         {
-            try
-            {
-                using (Loading.BeginScope("מיצא את פרטי הנהג... רגע סבלנות", "זה יכול לקחת עד כמה שניות..."))
-                {
-                    var (draft, reservation) = await _driverDraftService.LoadDraftAsync(View.ToDraftRequest());
-                    View.FillFromReservation(reservation);
-                    View.FillFromDraft(draft);
-
-                    var result = await _betterwayDriverSearch.SearchAllProfilesAsync(draft.Phone);
-                    DriverSearchHit? chosen = null;
-                    switch (result.AllHits.Count)
-                    {
-                        case 1:
-                        {
-                            chosen = result.AllHits[0];
-                            var profilesList = string.Join(", ", result.ProfilesWithMatch);
-                            MessageBox.Show(
-                                $"Driver found in: {profilesList}",
-                                "Driver found!",
-                                MessageBoxButton.OK,
-                                MessageBoxImage.Information);
-                            break;
-                        }
-                        case > 1:
-                        {
-                            var picked = await PickDriverAsync(result.AllHits);
-                            if (picked is null) return; // user cancelled
-                            chosen = picked;
-                            break;
-                        }
-                    }
-
-                    if (chosen is not null)
-                    {
-                        View.FillFromDriver(chosen.Driver);
-                    }
-
-                    View.ShowData();
-                }
-            }
-            catch (Exception ex)
-            {
-                await Overlay.ShowAsync(false, ex.ToString());
-            }
+            _notifications.Error(ex, UiText.FetchFailed);
         }
+    }
 
-        private async void SendData_Click(object sender, RoutedEventArgs e)
+    private async void SendData_Click(object sender, RoutedEventArgs e)
+    {
+        if (!View.ValidateStep(DriverFormViewModel.DriverStep))
         {
-            try
-            {
-                using (Loading.BeginScope("מייצר נהג... רגע סבלנות", "זה יכול לקחת עד כמה שניות..."))
-                {
-                    var brand = _brandResolver.ServiceTypeFromUrl(View.Url);
-                    var submission = View.ToSubmission(brand);
-                    var deposition = View.ToDeposition(brand);
-
-                    var pdfPath = await _depositionSubmissionService.SubmitAsync(deposition);
-                    
-
-                    View.ShowInput();
-                    View.ClearFields();
-
-                    await Overlay.ShowAsync(true, $"Created Deposition!", 4000);
-                }
-            }
-            catch (Exception ex)
-            {
-                await Overlay.ShowAsync(false, ex.ToString());
-            }
+            View.GoToStep(DriverFormViewModel.DriverStep);
+            FocusHelper.ValidateAndFocus(this, View, DriverFormViewModel.DriverStep);
+            _notifications.Warning(UiText.FixFieldsFirst);
+            return;
         }
+        if (!FocusHelper.ValidateAndFocus(this, View, DriverFormViewModel.ReservationStep)) return;
 
+        if (!View.HasKnownServiceType &&
+            !await _notifications.ConfirmAsync(UiText.UnknownServiceTypeTitle, UiText.UnknownServiceType, "המשך", "חזרה"))
+            return;
 
-        private void ToInputPanel_Click(object sender, RoutedEventArgs e) => View.ShowInput();
-
-        private void ToDataPanel_Click(object sender, RoutedEventArgs e) => View.ShowData();
-
-        private void ToReservationPanel_Click(object sender, RoutedEventArgs e) => View.ShowReservation();
-
-        private async Task<DriverSearchHit?> PickDriverAsync(IReadOnlyList<DriverSearchHit> hits)
+        try
         {
-            var host = ((MainWindow)Application.Current.MainWindow).RootContentDialogPresenter;
+            using var scope = Loading.BeginScope(UiText.CreatingDeposition, UiText.MayTakeSeconds);
 
-            var listBox = new ListBox
-            {
-                ItemsSource = hits.Select(h => $"{h.Profile} — {h.Driver.Name} (ת.ז. {h.Driver.IdNumber})").ToList(),
-                Margin = new Thickness(0, 10, 0, 0)
-            };
+            var brand = _brandResolver.ServiceTypeFromUrl(View.Url);
+            var pdfPath = await _depositionSubmissionService.SubmitAsync(View.ToDeposition(brand));
 
-            var dialog = new ContentDialog(host)
-            {
-                Title = "נמצאו מספר נהגים — בחר אחד",
-                Content = listBox,
-                PrimaryButtonText = "בחר",
-                CloseButtonText = "ביטול",
-                FlowDirection = FlowDirection.RightToLeft,
-                IsPrimaryButtonEnabled = false
-            };
+            View.ClearFields();
+            GoTo(DriverFormViewModel.UrlStep);
 
-            listBox.SelectionChanged += (_, _) =>
-                dialog.IsPrimaryButtonEnabled = listBox.SelectedIndex >= 0;
-
-            var dialogResult = await dialog.ShowAsync();
-
-            return dialogResult == ContentDialogResult.Primary && listBox.SelectedIndex >= 0
-                ? hits[listBox.SelectedIndex]
-                : null;
+            _notifications.Success(UiText.DepositionCreated,
+                NotificationAction.OpenFile(pdfPath),
+                NotificationAction.OpenFolder(pdfPath));
         }
+        catch (Exception ex)
+        {
+            _notifications.Error(ex, UiText.SubmitFailed);
+        }
+    }
+
+    private void ToInputPanel_Click(object sender, RoutedEventArgs e) => GoTo(DriverFormViewModel.UrlStep);
+
+    private void ToDataPanel_Click(object sender, RoutedEventArgs e) => GoTo(DriverFormViewModel.DriverStep);
+
+    private void ToReservationPanel_Click(object sender, RoutedEventArgs e)
+    {
+        if (FocusHelper.ValidateAndFocus(this, View, DriverFormViewModel.DriverStep))
+            GoTo(DriverFormViewModel.ReservationStep);
+    }
+
+    private void GoTo(int step)
+    {
+        View.GoToStep(step);
+        FocusHelper.FocusFirstInputLater(this);
     }
 }

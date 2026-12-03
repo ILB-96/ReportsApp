@@ -42,6 +42,7 @@ public sealed class AgreementGenerator(
 
         var safeName = FileNameUtils.SanitizeFileName(fullName);
         var docxPath = Path.Combine(outputFolder, $"Agreement - {safeName}.docx");
+        Console.WriteLine($"Generating {docxPath} BRAND {brand}");
         var resourceName = templateCatalog.AgreementTemplate(brand);
 
         await docxTemplateGenerator.GenerateFromEmbeddedAsync(resourceName, docxPath, fields, ct);

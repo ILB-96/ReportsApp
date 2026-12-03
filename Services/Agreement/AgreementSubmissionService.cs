@@ -5,13 +5,14 @@ namespace Reports.Services.Agreement;
 
 public interface IAgreementSubmissionService
 {
-    Task SubmitAsync(DriverAgreementData submission, CancellationToken ct = default);
+    /// <returns>Path of the generated agreement file.</returns>
+    Task<string> SubmitAsync(DriverAgreementData submission, CancellationToken ct = default);
 }
 
 public sealed class AgreementSubmissionService(IAgreementGenerator agreementGenerator)
     : IAgreementSubmissionService
 {
-    public Task SubmitAsync(DriverAgreementData submission, CancellationToken ct = default)
+    public Task<string> SubmitAsync(DriverAgreementData submission, CancellationToken ct = default)
     {
         var downloadsPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),

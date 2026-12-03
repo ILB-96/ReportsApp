@@ -22,6 +22,8 @@ public sealed class CrmBrandResolver : ICrmBrandResolver
 
     public string ServiceTypeFromUrl(string url)
     {
+        Console.WriteLine(
+            $"url='{url}' | types=[{string.Join(", ", _options.ServiceTypes ?? new List<string>())}]");
         return _options.ServiceTypes
                    .FirstOrDefault(s => url.Contains(s, StringComparison.OrdinalIgnoreCase))
                ?? string.Empty;

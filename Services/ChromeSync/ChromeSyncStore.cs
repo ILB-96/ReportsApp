@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 
 namespace Reports.Services.ChromeSync;
 
@@ -22,12 +22,34 @@ public sealed class ChromeSyncStore
         "prodautotelbo.gototech.co",
     };
 
+    /// <summary>The extension posts every ~5 s; older than this means it is not connected.</summary>
+    public static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(20);
+
+    private long _lastSyncTicksUtc;
+
+    /// <summary>When the Chrome extension last posted, or null if it never did.</summary>
+    public DateTime? LastSyncUtc
+    {
+        get
+        {
+            var ticks = Interlocked.Read(ref _lastSyncTicksUtc);
+            return ticks == 0 ? null : new DateTime(ticks, DateTimeKind.Utc);
+        }
+    }
+
+    /// <summary>Set when the local listener could not start (usually another FinesDesk copy holds the port).</summary>
+    public bool ListenerUnavailable { get; set; }
+
+    public bool IsConnected => LastSyncUtc is { } t && DateTime.UtcNow - t < StaleAfter;
+
     public void ReplaceAll(
         IEnumerable<string> urls,
         IDictionary<string, Dictionary<string, string>> cookiesByOrigin,
         string? payloadBetterwayRefreshToken,
         IDictionary<string, Dictionary<string, string>>? sessionStorageByOrigin = null)
     {
+        Interlocked.Exchange(ref _lastSyncTicksUtc, DateTime.UtcNow.Ticks);
+
         var filteredUrls = urls
             .Where(IsRelevantCrmUrl)
             .Distinct(StringComparer.OrdinalIgnoreCase)

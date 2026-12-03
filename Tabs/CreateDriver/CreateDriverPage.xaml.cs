@@ -1,191 +1,151 @@
-﻿using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
-using DocumentFormat.OpenXml.Drawing.Charts;
+using Reports.Resources;
 using Reports.Services.BetterwayApi;
 using Reports.Services.ChromeSync;
 using Reports.Services.Crm;
 using Reports.Services.Drivers;
-using Reports.Services.GotoTech;
-using Wpf.Ui.Controls;
-using MessageBox = System.Windows.MessageBox;
-using MessageBoxButton = System.Windows.MessageBoxButton;
-using Thickness = System.Windows.Thickness;
+using Reports.Services.UI;
+using Reports.ViewModels;
 
 namespace Reports.Tabs.CreateDriver;
 
 public partial class CreateDriverPage : Page
 {
-    private readonly IDriverDraftService _driverDraftService;
-    private readonly IDriverSubmissionService _driverSubmissionService;
     private readonly ICrmBrandResolver _brandResolver;
-    private readonly IBetterwayDriverSearch _betterwayDriverSearch;
+    private readonly DriverLookupFlow _lookup;
+    private readonly IDriverSubmissionService _driverSubmissionService;
     private readonly IBetterwayClientSearch _betterwayClientSearch;
+    private readonly INotificationService _notifications;
+    private bool _isFetching;
+
     public ChromeSyncStore SyncStore { get; }
     public IReadOnlyList<string> ServiceTypes { get; }
+    public CreateDriverView View { get; } = new();
 
-    public CreateDriverView View { get; }
     public CreateDriverPage(
         ChromeSyncStore syncStore,
         ICrmBrandResolver brandResolver,
-        IDriverDraftService driverDraftService,
+        DriverLookupFlow lookup,
         IDriverSubmissionService driverSubmissionService,
-        IBetterwayDriverSearch betterwayDriverSearch,
-        IBetterwayClientSearch betterwayClientSearch)
+        IBetterwayClientSearch betterwayClientSearch,
+        INotificationService notifications)
     {
         InitializeComponent();
 
         _brandResolver = brandResolver;
-        _driverDraftService = driverDraftService;
+        _lookup = lookup;
         _driverSubmissionService = driverSubmissionService;
-        _betterwayDriverSearch = betterwayDriverSearch;
         _betterwayClientSearch = betterwayClientSearch;
+        _notifications = notifications;
 
         ServiceTypes = _brandResolver.ServiceTypes;
         SyncStore = syncStore;
-        View = new CreateDriverView();
-        
+
         DataContext = this;
     }
-    
 
+    /// <summary>
+    /// Fetches the CRM draft. Also used by the search button next to ת.ז.: when an ID was typed,
+    /// the Betterway phone lookup is skipped and that ID is kept.
+    /// </summary>
     private async void Submit_Click(object sender, RoutedEventArgs e)
     {
+        if (_isFetching) return;
+        if (!FocusHelper.ValidateAndFocus(this, View, DriverFormViewModel.UrlStep)) return;
+
+        _isFetching = true;
         try
         {
-            using var scope = Loading.BeginScope(
-                "מייצא את פרטי הנהג... רגע סבלנות",
-                "זה יכול לקחת עד כמה שניות...",
-                cancelable: true);
+            using var scope = Loading.BeginScope(UiText.FetchingDriver, UiText.MayTakeSeconds, cancelable: true);
             var ct = scope.Token;
-            var (draft, reservation) = await _driverDraftService.LoadDraftAsync(View.ToDraftRequest(), ct);
 
-            if (string.IsNullOrWhiteSpace(View.DriverId))
+            var request = View.ToDraftRequest();
+            // Only the search button on the driver step re-fetches by a typed ID; a fresh fetch from
+            // step 1 must not reuse the previous run's ID.
+            var manualDriverId = View.CurrentStep == DriverFormViewModel.DriverStep ? View.DriverId.Trim() : "";
+
+            var (draft, reservation) = await _lookup.LoadDraftAsync(request, ct);
+
+            View.ClearFields(keepUrl: true);
+            View.FillFromReservation(reservation);
+            View.FillFromDraft(draft);
+
+            if (manualDriverId.Length > 0)
             {
-                View.FillFromReservation(reservation);
-                View.FillFromDraft(draft);
-                
-                var driversResult = await _betterwayDriverSearch.SearchAllProfilesAsync(draft.Phone, ct);
-
-
-                DriverSearchHit? chosen = null;
-                switch (driversResult.AllHits.Count)
-                {
-                    case 1:
-                    {
-                        chosen = driversResult.AllHits[0];
-                        var profilesList = string.Join(", ", driversResult.ProfilesWithMatch);
-                        MessageBox.Show(
-                            $"Driver found in: {profilesList}",
-                            "Driver found!",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Information);
-                        break;
-                    }
-                    case > 1:
-                    {
-                        var picked = await PickDriverAsync(driversResult.AllHits);
-                        if (picked is null) return; 
-                        chosen = picked;
-                        break;
-                    }
-                }
-
-                if (chosen is not null)
-                {
-                    View.FillFromDriver(chosen.Driver);
-                }
+                View.DriverId = manualDriverId;
             }
-            
-            var clientsResult = await _betterwayClientSearch.SearchAllProfilesAsync(View.DriverId, ct);
-
-            if (clientsResult.AllHits.Count >= 1)
+            else
             {
-                var profilesList = string.Join(", ", clientsResult.ProfilesWithMatch); // was driversResult
-                MessageBox.Show(
-                    $"Client found in: {profilesList}",
-                    "Client found!",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                var hit = await _lookup.FindExistingDriverAsync(draft.Phone, ct);
+                if (hit is not null) View.FillFromDriver(hit.Driver);
             }
-            
+
+            if (!string.IsNullOrWhiteSpace(View.DriverId))
+            {
+                var clients = await _betterwayClientSearch.SearchAllProfilesAsync(View.DriverId, ct);
+                if (clients.AllHits.Count >= 1)
+                    _notifications.Info($"נמצא לקוח קיים ב: {string.Join(", ", clients.ProfilesWithMatch)}.");
+            }
+
             ct.ThrowIfCancellationRequested();
-            View.ShowData();
-        }
-        catch (OperationCanceledException ex)
-        {
-            await Overlay.ShowAsync(false, "ביטול ידני על ידי המשתמש.");
+            GoTo(DriverFormViewModel.DriverStep);
         }
         catch (Exception ex)
         {
-            await Overlay.ShowAsync(false, ex.ToString());
+            _notifications.Error(ex, UiText.FetchFailed);
+        }
+        finally
+        {
+            _isFetching = false;
         }
     }
 
     private async void SendData_Click(object sender, RoutedEventArgs e)
     {
+        if (!View.ValidateStep(DriverFormViewModel.DriverStep))
+        {
+            View.GoToStep(DriverFormViewModel.DriverStep);
+            FocusHelper.ValidateAndFocus(this, View, DriverFormViewModel.DriverStep);
+            _notifications.Warning(UiText.FixFieldsFirst);
+            return;
+        }
+        if (!FocusHelper.ValidateAndFocus(this, View, DriverFormViewModel.ReservationStep)) return;
+
         try
         {
-            using (Loading.BeginScope("מייצר קבצים... רגע סבלנות", "זה יכול לקחת עד כמה שניות..."))
+            using var scope = Loading.BeginScope(UiText.CreatingDriver, UiText.MayTakeSeconds);
+
+            var brand = _brandResolver.ServiceTypeFromUrl(View.Url);
+            var result = await _driverSubmissionService.SubmitAsync(View.ToSubmission(brand), View.ToReservation(brand));
+
+            DriverResultMessages.Report(_notifications, result, UiText.DriverCreated);
+
+            if (DriverResultMessages.IsSuccess(result))
             {
-                var brand = _brandResolver.ServiceTypeFromUrl(View.Url);
-                var submission = View.ToSubmission(brand);
-                var reservation = View.ToReservation(brand);
-
-                var result = await _driverSubmissionService.SubmitAsync(submission, reservation);
-
-                var success = !result.ResponseBody.Contains("לא נמצא") && !result.ResponseBody.Contains("קיים");
-                if (success)
-                {
-                    View.ShowInput();
-                    View.ClearFields();
-                }
-
-                await Overlay.ShowAsync(success, $"Create driver response {result.ResponseBody}", 4000);
+                View.ClearFields();
+                GoTo(DriverFormViewModel.UrlStep);
             }
         }
         catch (Exception ex)
         {
-            await Overlay.ShowAsync(false, ex.ToString());
+            _notifications.Error(ex, UiText.SubmitFailed);
         }
     }
-    
 
-    private void ToInputPanel_Click(object sender, RoutedEventArgs e) => View.ShowInput();
-    
-    private void ToDataPanel_Click(object sender, RoutedEventArgs e) => View.ShowData();
-    
-    private void ToReservationPanel_Click(object sender, RoutedEventArgs e) => View.ShowReservation();
-    
-    private async Task<DriverSearchHit?> PickDriverAsync(IReadOnlyList<DriverSearchHit> hits)
+    private void ToInputPanel_Click(object sender, RoutedEventArgs e) => GoTo(DriverFormViewModel.UrlStep);
+
+    private void ToDataPanel_Click(object sender, RoutedEventArgs e) => GoTo(DriverFormViewModel.DriverStep);
+
+    private void ToReservationPanel_Click(object sender, RoutedEventArgs e)
     {
-        var host = ((MainWindow)Application.Current.MainWindow).RootContentDialogPresenter;
+        if (FocusHelper.ValidateAndFocus(this, View, DriverFormViewModel.DriverStep))
+            GoTo(DriverFormViewModel.ReservationStep);
+    }
 
-        var listBox = new ListBox
-        {
-            ItemsSource = hits.Select(h => $"{h.Profile} — {h.Driver.Name} (ת.ז. {h.Driver.IdNumber})").ToList(),
-            Margin = new Thickness(0, 10, 0, 0)
-        };
-
-        var dialog = new ContentDialog(host)
-        {
-            Title = "נמצאו מספר נהגים — בחר אחד",
-            Content = listBox,
-            PrimaryButtonText = "בחר",
-            CloseButtonText = "ביטול",
-            FlowDirection = FlowDirection.RightToLeft,
-            IsPrimaryButtonEnabled = false
-        };
-
-        listBox.SelectionChanged += (_, _) =>
-            dialog.IsPrimaryButtonEnabled = listBox.SelectedIndex >= 0;
-
-        var dialogResult = await dialog.ShowAsync();
-
-        return dialogResult == ContentDialogResult.Primary && listBox.SelectedIndex >= 0
-            ? hits[listBox.SelectedIndex]
-            : null;
+    private void GoTo(int step)
+    {
+        View.GoToStep(step);
+        FocusHelper.FocusFirstInputLater(this);
     }
 }

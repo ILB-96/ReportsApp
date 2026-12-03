@@ -1,110 +1,59 @@
-﻿<Page x:Class="Reports.Tabs.CreateCustomerRequest"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             ui:Design.Background="{DynamicResource ApplicationBackgroundBrush}"
-             ui:Design.Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-             Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-             mc:Ignorable="d"
-             FlowDirection="RightToLeft">
-    <Grid Margin="5" VerticalAlignment="Top">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-
-        <!-- Header -->
-        <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Margin="16 8 -55 8">
-
-                <StackPanel>
-                    <RadioButton x:Name="RB_Shutuf" GroupName="CarOptions" HorizontalAlignment="Right" />
-                    <TextBlock Text="שיתוף" HorizontalAlignment="Left" />
+<Page x:Class="Reports.Tabs.CreateCustomerRequest"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:controls="clr-namespace:Reports.Controls"
+      xmlns:behaviors="clr-namespace:Reports.Behaviors"
+      Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+      mc:Ignorable="d"
+      FlowDirection="RightToLeft">
+    <Grid Margin="5">
+        <ui:Card Padding="20" Margin="0,0,0,10" Background="Transparent" VerticalAlignment="Top" MaxWidth="640">
+            <StackPanel>
+                <!-- Company: the whole label is clickable -->
+                <TextBlock Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,4" Text="חברה"/>
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton Content="שיתוף" GroupName="CustomerCompany" Margin="0,0,24,0"
+                                 IsChecked="{Binding View.IsShutuf, Mode=TwoWay}"/>
+                    <RadioButton Content="מוביליטי" GroupName="CustomerCompany" Margin="0,0,24,0"
+                                 IsChecked="{Binding View.IsMobility, Mode=TwoWay}"/>
+                    <RadioButton Content="כולמוביל" GroupName="CustomerCompany"
+                                 IsChecked="{Binding View.IsColmobil, Mode=TwoWay}"/>
                 </StackPanel>
-                <StackPanel>
-                    <RadioButton x:Name="RB_Mobility" GroupName="CarOptions" HorizontalAlignment="Right" />
-                    <TextBlock Text="מוביליטי" HorizontalAlignment="Left" />
-                </StackPanel>
-                <StackPanel>
-                    <RadioButton x:Name="RB_Colmobil" GroupName="CarOptions" HorizontalAlignment="Right" IsChecked="True" />
-                    <TextBlock Text="כולמוביל" HorizontalAlignment="Left" />
-                </StackPanel>
-        </StackPanel>
 
+                <TextBlock Style="{StaticResource SectionTitleStyle}" Text="פרטי שיוך"/>
 
+                <TextBlock Style="{StaticResource FormLabelStyle}"><Run Text="מס' רכב"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Text="{Binding View.Car, UpdateSourceTrigger=PropertyChanged}" behaviors:NumericInput.DigitsAndDash="True"/>
 
+                <TextBlock Style="{StaticResource FormLabelStyle}"><Run Text="תאריך ושעת התחלה"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Text="{Binding View.StartTime, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="dd/MM/yyyy HH:mm"/>
 
-        <!-- Card with form -->
-        <ui:Card x:Name="RootForm" Grid.Row="1" Padding="20" Margin="0,0,0,10" Background="Transparent">
-            <StackPanel Orientation="Vertical" >
+                <TextBlock Style="{StaticResource FormLabelStyle}"><Run Text="תאריך ושעת סיום"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Text="{Binding View.EndTime, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="dd/MM/yyyy HH:mm"/>
 
-                <ui:TextBlock Text="פרטי שיוך"
-                           Margin="0,0,0,0"/>
-                <ui:TextBox x:Name="Car"
-                            PreviewTextInput="NumberOnly"
-                            PlaceholderText="מס' רכב"
-                            Margin="0,5"/>
-                <!-- Section Title -->
-                <ui:TextBox x:Name="StartTime"
-                            PlaceholderText="זמן התחלה"
-                         Margin="0,5"/>
-                <!-- Numeric Fields -->
-                <ui:TextBox x:Name="EndTime"
-                            PlaceholderText="זמן סיום"
-                         Margin="0,5" />
+                <TextBlock Style="{StaticResource SectionTitleStyle}" Text="פרטי לקוח"/>
 
-                <!-- Section Title -->
-                <ui:TextBlock Text="פרטי לקוח"
-                           Margin="0,10,0,0"/>
+                <TextBlock Style="{StaticResource FormLabelStyle}"><Run Text="שם לקוח"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Text="{Binding View.Name, UpdateSourceTrigger=PropertyChanged}"/>
 
-                <!-- Regular Text Fields -->
-                <ui:TextBox x:Name="Name"
-                            PlaceholderText="שם לקוח"
-                         Margin="0,5" />
-                <ui:TextBox x:Name="Id" 
-                            PlaceholderText="מס' ת.ז"
-                         Margin="0,5" 
-                         />
-                <ui:TextBox x:Name="Email" 
-                            PlaceholderText="אימייל"
-                            Margin="0,5" 
-                />
-                <ui:TextBox x:Name="AddressName"
-                            PlaceholderText="כתובת"
-                         Margin="0,5" 
-                         />
+                <TextBlock Style="{StaticResource FormLabelStyle}"><Run Text="מס' ת.ז."/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Text="{Binding View.Id, UpdateSourceTrigger=PropertyChanged}"/>
 
-                <!-- Submit Button -->
-                <ui:Button Content="שלח מייל בקשה"
-                           x:Name="SubmitButton"
-                        Margin="0,20,0,0"
-                        HorizontalAlignment="Stretch"
-                        IsDefault="True"
-                        Click="Submit_Click"
-                        Appearance="Primary"
-                        FontWeight="Bold"/>
+                <TextBlock Style="{StaticResource FormLabelStyle}"><Run Text="אימייל"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Text="{Binding View.Email, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Left"/>
+
+                <TextBlock Style="{StaticResource FormLabelStyle}" Text="כתובת"/>
+                <ui:TextBox Text="{Binding View.Address, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="רחוב מספר, עיר"/>
+
+                <ui:Button Content="פתח מייל בקשה" IsDefault="True" ToolTip="Enter"
+                           Style="{StaticResource PrimaryActionButtonStyle}"
+                           Click="Submit_Click"/>
             </StackPanel>
         </ui:Card>
-        <Grid x:Name="LoadingOverlay"
-              Grid.Row="0" Grid.RowSpan="2"
-              Visibility="Collapsed"
-              Background="#80000000"
-              IsHitTestVisible="True">
-            <Border CornerRadius="10"
-                    Padding="20"
-                    Background="{DynamicResource ControlFillColorDefaultBrush}"
-                    Opacity="0.97"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center">
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <ui:ProgressRing Width="40" Height="40" IsIndeterminate="True" Margin="0,0,0,12"/>
-                    <ui:TextBlock Text="יוצר את המייל... רגע סבלנות"
-                                  HorizontalAlignment="Center"
-                                  FontSize="14"
-                                  TextAlignment="Center"/>
-                </StackPanel>
-            </Border>
-        </Grid>
+
+        <controls:LoadingOverlay x:Name="Loading" MinimumShowTimeMilliseconds="250"/>
     </Grid>
 </Page>

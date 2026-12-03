@@ -1,101 +1,59 @@
-﻿<Page x:Class="Reports.Tabs.SignatureForm"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:controls="clr-namespace:Reports.Controls"
+<Page x:Class="Reports.Tabs.SignatureForm"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:controls="clr-namespace:Reports.Controls"
+      xmlns:behaviors="clr-namespace:Reports.Behaviors"
+      FlowDirection="RightToLeft"
+      Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+      mc:Ignorable="d">
+    <Grid Margin="5">
+        <ui:Card Padding="20" Margin="0,0,0,10" Background="Transparent" VerticalAlignment="Top" MaxWidth="640">
+            <StackPanel>
+                <!-- Brand -->
+                <TextBlock Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,4" Text="מותג"/>
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton Content="אוטותל" GroupName="SignatureBrand" Margin="0,0,24,0"
+                                 IsChecked="{Binding View.IsAutotel, Mode=TwoWay}"/>
+                    <RadioButton Content="גוטו" GroupName="SignatureBrand"
+                                 IsChecked="{Binding View.IsGoto, Mode=TwoWay}"/>
+                </StackPanel>
 
-             FlowDirection="RightToLeft"
-             ui:Design.Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-             Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-             mc:Ignorable="d"
-             >
-    <Grid Margin="5" VerticalAlignment="Top">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
+                <TextBlock Style="{StaticResource SectionTitleStyle}" Text="פרטי דו״ח"/>
 
-        <!-- Header -->
-        <controls:SegmentedToggleSwitch
-            x:Name="TogglePanel"
-            LeftText="אוטותל"
-            RightText="גוטו"
-            IsChecked="{Binding IsGoto, Mode=TwoWay}"
-            HorizontalAlignment="Center"/>
+                <TextBlock Style="{StaticResource FormLabelStyle}" Text="לכבוד"/>
+                <ui:TextBox Text="{Binding View.For, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="לדוגמה: עיריית תל אביב"/>
 
-        <!-- Card with form -->
-        <ui:Card x:Name="RootForm" Grid.Row="1" Padding="20" Margin="0,0,0,10" Background="Transparent">
-            <StackPanel Orientation="Vertical" >
+                <TextBlock Style="{StaticResource FormLabelStyle}"><Run Text="מס' דוח"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Text="{Binding View.Report, UpdateSourceTrigger=PropertyChanged}" behaviors:NumericInput.DigitsAndDash="True"/>
 
-                <!-- Section Title -->
-                <ui:TextBlock Text="פרטי דו״ח"
-                           Margin="0,0,0,0"
-                           />
-                <ui:TextBox x:Name="For"
-                            PlaceholderText="לכבוד"
-                         Margin="0,5" 
-                         />
-                <!-- Numeric Fields -->
-                <ui:TextBox x:Name="Report"
-                            PlaceholderText="מס' דוח"
-                         PreviewTextInput="NumberOnly" 
-                         Margin="0,5" />
-                <ui:TextBox x:Name="Car"
-                            PlaceholderText="מס' רכב"
-                         PreviewTextInput="NumberOnly" 
-                         Margin="0,5"
-                         />
+                <TextBlock Style="{StaticResource FormLabelStyle}"><Run Text="מס' רכב"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Text="{Binding View.Car, UpdateSourceTrigger=PropertyChanged}" behaviors:NumericInput.DigitsAndDash="True"/>
 
-                <!-- Section Title -->
-                <ui:TextBlock Text="פרטי לקוח"
-                           Margin="0,10,0,0"/>
-                <!-- Regular Text Fields -->
-                <ui:TextBox x:Name="Name" 
-                            PlaceholderText="שם לקוח"
-                         Margin="0,5" 
-                         />
-                <ui:TextBox x:Name="Id" 
-                            PlaceholderText="מס' ת.ז"
-                         Margin="0,5" 
-                         />
-                <ui:TextBox x:Name="License"
-                            PlaceholderText="מס' רישיון"
-                         Margin="0,5" />
-                <ui:TextBox x:Name="Address"
-                            PlaceholderText="כתובת"
-                         Margin="0,5" />
+                <TextBlock Style="{StaticResource SectionTitleStyle}" Text="פרטי לקוח"/>
 
-                <!-- Submit Button -->
-                <ui:Button Content="צור טופס חתימה"
-                        Margin="0,20,0,0"
-                        HorizontalAlignment="Stretch"
-                        IsDefault="True"
-                        Click="Submit_Click"
-                        Appearance="Primary"
-                        FontWeight="Bold"/>
+                <TextBlock Style="{StaticResource FormLabelStyle}"><Run Text="שם לקוח"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Text="{Binding View.Name, UpdateSourceTrigger=PropertyChanged}"/>
+
+                <TextBlock Style="{StaticResource FormLabelStyle}"><Run Text="מס' ת.ז."/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Text="{Binding View.Id, UpdateSourceTrigger=PropertyChanged}"/>
+
+                <TextBlock Style="{StaticResource FormLabelStyle}" Text="מס' רישיון"/>
+                <ui:TextBox Text="{Binding View.License, UpdateSourceTrigger=PropertyChanged}"/>
+
+                <TextBlock Style="{StaticResource FormLabelStyle}" Text="כתובת"/>
+                <ui:TextBox Text="{Binding View.Address, UpdateSourceTrigger=PropertyChanged}"/>
+
+                <ui:Button Content="צור טופס חתימה" IsDefault="True" ToolTip="Enter"
+                           Style="{StaticResource PrimaryActionButtonStyle}"
+                           Click="Submit_Click"/>
+                <TextBlock Style="{StaticResource FieldHintStyle}" Margin="0,6,0,0" HorizontalAlignment="Center"
+                           Text="הקובץ נשמר בתיקיית ההורדות ונפתח אוטומטית."/>
             </StackPanel>
         </ui:Card>
-        <Grid x:Name="LoadingOverlay"
-              Grid.Row="0" Grid.RowSpan="2"
-              Visibility="Collapsed"
-              Background="#80000000"
-              IsHitTestVisible="True">
-            <Border CornerRadius="10"
-                    Padding="20"
-                    Background="{DynamicResource ControlFillColorDefaultBrush}"
-                    Opacity="0.97"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center">
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <ui:ProgressRing Width="40" Height="40" IsIndeterminate="True" Margin="0,0,0,12"/>
-                    <ui:TextBlock Text="יוצר את החתימה... רגע סבלנות"
-                                  HorizontalAlignment="Center"
-                                  FontSize="14"
-                                  TextAlignment="Center"/>
-                </StackPanel>
-            </Border>
-        </Grid>
+
+        <controls:LoadingOverlay x:Name="Loading" MinimumShowTimeMilliseconds="250"/>
     </Grid>
 </Page>

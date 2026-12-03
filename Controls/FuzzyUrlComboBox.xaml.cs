@@ -1,29 +1,45 @@
 ﻿using System.Collections;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace Reports.Controls;
 
+/// <summary>
+/// Editable combo box with "contains, ignore case" filtering of its suggestions.
+/// The dropdown opens on click (text area or arrow), Alt+Down, or when the user types —
+/// never just because it got focus.
+/// </summary>
 public partial class FuzzyUrlComboBox : UserControl
 {
     public static readonly DependencyProperty ItemsSourceProperty =
         DependencyProperty.Register(nameof(ItemsSource), typeof(IEnumerable), typeof(FuzzyUrlComboBox),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, OnItemsSourceChanged));
 
     public static readonly DependencyProperty TextProperty =
         DependencyProperty.Register(nameof(Text), typeof(string), typeof(FuzzyUrlComboBox),
             new FrameworkPropertyMetadata(string.Empty, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
 
-    private bool _openedByUser;
+    public static readonly DependencyProperty PlaceholderTextProperty =
+        DependencyProperty.Register(nameof(PlaceholderText), typeof(string), typeof(FuzzyUrlComboBox),
+            new PropertyMetadata(string.Empty));
+
+    private ICollectionView? _view;
+
+    /// <summary>True only while a text change comes from the user typing, deleting or pasting.</summary>
+    private bool _userEdit;
 
     public FuzzyUrlComboBox()
     {
         InitializeComponent();
-
-        // If the list changes while open, keep it open and stable (no toggling).
-        Combo.DropDownOpened += (_, _) => _openedByUser = true;
-        Combo.DropDownClosed += (_, _) => _openedByUser = false;
+        Combo.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(Combo_TextChanged));
+        Combo.PreviewTextInput += (_, _) => _userEdit = true;
+        DataObject.AddPastingHandler(Combo, (_, _) => _userEdit = true);
+        Combo.DropDownClosed += (_, _) => ClearFilter();
     }
 
     public IEnumerable? ItemsSource
@@ -38,23 +54,69 @@ public partial class FuzzyUrlComboBox : UserControl
         set => SetValue(TextProperty, value);
     }
 
-    private void Combo_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    public string PlaceholderText
     {
-        // Open no matter where you click on the field.
-        if (!Combo.IsDropDownOpen)
-        {
-            Combo.IsDropDownOpen = true;
-            _openedByUser = true;
-        }
+        get => (string)GetValue(PlaceholderTextProperty);
+        set => SetValue(PlaceholderTextProperty, value);
     }
 
-    private void Combo_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    public new bool Focus() => Combo.Focus();
+
+    private static void OnItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        // Open when tabbing into it, but only if it was user focus (not programmatic).
-        if (!Combo.IsDropDownOpen)
+        var self = (FuzzyUrlComboBox)d;
+        // A private view so filtering here doesn't affect other controls bound to the same collection.
+        self._view = e.NewValue is IEnumerable source ? new CollectionViewSource { Source = source }.View : null;
+        self.Combo.ItemsSource = self._view;
+    }
+
+    private void Combo_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        // Only the text area needs help: the arrow (ToggleButton) already toggles the list itself,
+        // and opening it here as well made the arrow open-then-close in the same click.
+        if (Combo.IsDropDownOpen || !IsInEditableText(e.OriginalSource as DependencyObject)) return;
+
+        ClearFilter();
+        Combo.IsDropDownOpen = true;
+    }
+
+    private void Combo_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        // Deleting counts as editing; arrows/Enter/Tab etc. are navigation and must not filter.
+        _userEdit = e.Key is Key.Back or Key.Delete;
+    }
+
+    private void Combo_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_userEdit || _view is null) return;
+        _userEdit = false;
+
+        var typed = Combo.Text?.Trim() ?? string.Empty;
+        _view.Filter = typed.Length == 0
+            ? null
+            : item => item?.ToString()?.Contains(typed, StringComparison.OrdinalIgnoreCase) == true;
+
+        var hasMatches = !_view.IsEmpty;
+        if (Combo.IsDropDownOpen != hasMatches) Combo.IsDropDownOpen = hasMatches;
+    }
+
+    private void ClearFilter()
+    {
+        if (_view is { Filter: not null }) _view.Filter = null;
+    }
+
+    /// <summary>True when the element is inside the combo's editable TextBox (not the arrow or the list).</summary>
+    private bool IsInEditableText(DependencyObject? element)
+    {
+        var editable = Combo.Template?.FindName("PART_EditableTextBox", Combo) as DependencyObject;
+        for (var current = element; current is not null && !ReferenceEquals(current, Combo);
+             current = current is Visual ? VisualTreeHelper.GetParent(current) : LogicalTreeHelper.GetParent(current))
         {
-            Combo.IsDropDownOpen = true;
-            _openedByUser = true;
+            if (current is ToggleButton or Popup) return false;
+            if (editable is not null && ReferenceEquals(current, editable)) return true;
+            if (editable is null && current is TextBox) return true;
         }
+
+        return false;
     }
 }

@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -17,7 +17,18 @@ public sealed class ChromeTabsListener(ChromeSyncStore store) : BackgroundServic
     {
         _listener = new HttpListener();
         _listener.Prefixes.Add("http://127.0.0.1:8765/");
-        _listener.Start();
+        try
+        {
+            _listener.Start();
+        }
+        catch (HttpListenerException ex)
+        {
+            // Usually another FinesDesk window already listens on this port. Keep the app usable
+            // and explain it in the Chrome status chip instead of crashing on startup.
+            store.ListenerUnavailable = true;
+            Reports.Services.UI.AppLog.Error(ex, "Chrome listener start");
+            return;
+        }
 
         while (!stoppingToken.IsCancellationRequested && _listener.IsListening)
         {

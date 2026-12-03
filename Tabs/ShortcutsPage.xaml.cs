@@ -1,299 +1,315 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Drawing.Printing;
+﻿using System.ComponentModel;
+using System.Globalization;
 using System.IO;
-using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
-using Microsoft.Extensions.DependencyInjection;
+using Reports.Resources;
 using Reports.Services;
 using Reports.Services.ChromeSync;
 using Reports.Services.Crm;
-using Reports.Utilities;
+using Reports.Services.UI;
 
-namespace Reports.Tabs
+namespace Reports.Tabs;
+
+public partial class ShortcutsPage : Page, INotifyPropertyChanged
 {
-    public partial class ShortcutsPage
+    private readonly ICrmBrandResolver _brandResolver;
+    private readonly ICrmCookieProvider _cookieProvider;
+    private readonly INotificationService _notifications;
+    private string _caseUrl = string.Empty;
+
+    /// <summary>Hebrew names shown in messages instead of the internal template keys.</summary>
+    private static readonly Dictionary<string, string> TemplateTitles = new()
     {
-        private readonly ICrmBrandResolver _brandResolver;
-        private readonly ICrmCookieProvider _cookieProvider;
-    
-        public ChromeSyncStore SyncStore { get; }
+        ["goto"] = "תבנית דוח שולם – גוטו",
+        ["autotel"] = "תבנית דוח שולם – אוטותל",
+        ["transport_fine"] = "תבנית הסבת תחב״צ",
+        ["transport_fine_en"] = "תבנית נתיב תחב״צ באנגלית",
+        ["transfer_process"] = "תבנית הסבר תהליך הסבה",
+        ["transfer_process_en"] = "תבנית תהליך הסבה באנגלית",
+        ["appeal_fine"] = "תבנית ערעור כחול לבן",
+        ["police_fine"] = "תבנית מייל דוח משטרה",
+        ["municipal_fine"] = "תבנית מייל דוח פיקוח",
+    };
 
-        public ShortcutsPage(
-            ChromeSyncStore syncStore,
-            ICrmBrandResolver brandResolver,
-            ICrmCookieProvider cookieProvider)
+    public ChromeSyncStore SyncStore { get; }
+
+    public string CaseUrl
+    {
+        get => _caseUrl;
+        set
         {
-            InitializeComponent();
-            SyncStore = syncStore;
-            _brandResolver = brandResolver;
-            _cookieProvider = cookieProvider;
-            DataContext = this;
+            if (_caseUrl == (value ?? string.Empty)) return;
+            _caseUrl = value ?? string.Empty;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasCaseUrl));
+            OnPropertyChanged(nameof(DynamicButtonsTooltip));
         }
-        
-        private string FillTemplate(string html, Dictionary<string, string> values)
+    }
+
+    /// <summary>The CRM-based buttons need an absolute case URL that carries an id.</summary>
+    public bool HasCaseUrl =>
+        Uri.TryCreate(CaseUrl.Trim(), UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
+        && CaseUrl.Contains("id=", StringComparison.OrdinalIgnoreCase);
+
+    public string? DynamicButtonsTooltip => HasCaseUrl ? null : UiText.CaseUrlRequired;
+
+    public ShortcutsPage(
+        ChromeSyncStore syncStore,
+        ICrmBrandResolver brandResolver,
+        ICrmCookieProvider cookieProvider,
+        INotificationService notifications)
+    {
+        InitializeComponent();
+        SyncStore = syncStore;
+        _brandResolver = brandResolver;
+        _cookieProvider = cookieProvider;
+        _notifications = notifications;
+        DataContext = this;
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    private static string KeyOf(object sender) =>
+        (sender as Button)?.CommandParameter?.ToString()?.Trim().ToLowerInvariant() ?? string.Empty;
+
+    private static string TitleOf(string key) => TemplateTitles.GetValueOrDefault(key, "התבנית");
+
+    // ---- Buttons ----
+
+    private async void Copy_Dynamic_Click(object sender, RoutedEventArgs e)
+    {
+        var key = KeyOf(sender);
+        if (!HasCaseUrl)
         {
-            return values.Aggregate(html, (current, pair) => current.Replace("{" + pair.Key + "}", pair.Value ?? ""));
-        }
-
-        private async void Copy_Dynamic_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var fileName = (sender as FrameworkElement)?.Tag?.ToString()?.Trim().ToLowerInvariant();
-                var brand = _brandResolver.ServiceTypeFromUrl(Url.Text);
-                var htmlPath = $"Assets/{fileName}.html";
-                var headerPath = $"Assets/{brand}_header.png";
-
-                // Load raw HTML
-                var html = LoadTextResource(htmlPath);
-
-                
-                var baseUri = _brandResolver.BaseUri(brand);
-                
-                var cookies = _cookieProvider.GetCookiesForUrl(Url.Text.Trim());
-        
-                if (cookies.Count == 0)
-                    throw new InvalidOperationException("No CRM cookies were found for this URL. Open the CRM tab in Chrome and try again.");
-
-                using var crm = new CrmApi(CrmClientFactory.Create(baseUri, cookies));
-                var incidentId = crm.ExtractCrmId(Url.Text.Trim());
-                 
-
-                var incident = await crm.GetIncidentAsync(incidentId);
-                var (accountId, isLeasing, contactId, partial) = CrmParsers.ParseIncident(incident, brand);
-                html = ReplaceImgSrcWithDataUri(html, $"{brand}_header.png", "image/png", headerPath);
-                brand = partial.IsLeasing ? "leasing" : brand;
-                var footerPath = $"Assets/{brand}_footer.png";
-                Console.WriteLine($"Trying to load resource: {footerPath}");
-                html = ReplaceImgSrcWithDataUri(html, $"{brand}_footer.png", "image/png", footerPath);
-                Console.WriteLine($"Trying to load resource: {footerPath}");
-                if (string.IsNullOrWhiteSpace(accountId))
-                    throw new InvalidOperationException("Account Link is missing.");
-            
-
-                var account = (!isLeasing && !string.IsNullOrWhiteSpace(contactId)) ? await crm.GetContactAsync(contactId) : await crm.GetAccountAsync(accountId);
-                var crmData = CrmParsers.MergeAccount(partial, account);
-                
-                var values = new Dictionary<string, string>
-                {
-                    ["FullName"] = crmData.AccountFullName,
-                    ["Fine"] = crmData.ReportNumber,
-                    ["Car"] = crmData.CarLicense,
-                    ["Date"] = crmData.ReportTime.Split(" ")[0],
-                    ["Time"] = crmData.ReportTime.Split(" ")[1],
-                    ["Reservation"] = string.IsNullOrWhiteSpace(crmData.ReservationNumber) ? "ליסינג" : crmData.ReservationNumber,
-                    ["Address"] = crmData.ReportAddress,
-                    ["Cost"] = CalculatePrice(crmData.ReportPrice),
-                    ["ReducedCost"] = CalculateReducedPrice(crmData.ReportPrice),
-                    ["Municipality"] = crmData.ReportCity
-                };
-
-                // Replace placeholders
-                html = FillTemplate(html, values);
-                // Copy to clipboard
-                var data = new DataObject();
-                data.SetData(DataFormats.Html, BuildClipboardHtml(html));
-                data.SetData(DataFormats.UnicodeText, HtmlToPlainText(html));
-                Clipboard.SetDataObject(data, true);
-
-                await Overlay.ShowAsync(true, $"{fileName} הועתקה ללוח. אפשר להדביק.");
-            }
-            catch (Exception ex)
-            {
-                await Overlay.ShowAsync(false, ex.Message);
-            }
+            _notifications.Warning(UiText.CaseUrlRequired);
+            return;
         }
 
-        private static string CalculatePrice(string crmDataReportPrice)
+        try
         {
-            if (string.IsNullOrWhiteSpace(crmDataReportPrice))
+            using var scope = Loading.BeginScope(UiText.Loading, UiText.MayTakeSeconds, cancelable: true);
+            var ct = scope.Token;
+
+            var url = CaseUrl.Trim();
+            var brand = _brandResolver.ServiceTypeFromUrl(url);
+            var html = LoadTextResource($"Assets/{key}.html");
+
+            var cookies = _cookieProvider.GetCookiesForUrl(url);
+            if (cookies.Count == 0) throw new UserFacingException(UiText.NoCrmCookies);
+
+            using var crm = new CrmApi(CrmClientFactory.Create(_brandResolver.BaseUri(brand), cookies));
+            var incident = await crm.GetIncidentAsync(crm.ExtractCrmId(url));
+            ct.ThrowIfCancellationRequested();
+
+            var (accountId, isLeasing, contactId, partial) = CrmParsers.ParseIncident(incident, brand);
+            if (string.IsNullOrWhiteSpace(accountId))
+                throw new UserFacingException("לקייס אין לקוח משויך ב-CRM — אי אפשר למלא את התבנית.");
+
+            html = ReplaceImgSrcWithDataUri(html, $"{brand}_header.png", "image/png", $"Assets/{brand}_header.png");
+            var footerBrand = partial.IsLeasing ? "leasing" : brand;
+            html = ReplaceImgSrcWithDataUri(html, $"{footerBrand}_footer.png", "image/png", $"Assets/{footerBrand}_footer.png");
+
+            var account = !isLeasing && !string.IsNullOrWhiteSpace(contactId)
+                ? await crm.GetContactAsync(contactId)
+                : await crm.GetAccountAsync(accountId);
+            ct.ThrowIfCancellationRequested();
+
+            var crmData = CrmParsers.MergeAccount(partial, account);
+            var (date, time) = SplitDateTime(crmData.ReportTime);
+            var (cost, reducedCost) = FormatPrices(crmData.ReportPrice);
+
+            html = FillTemplate(html, new Dictionary<string, string>
             {
-                return string.Empty;
-            }
-            var symbol = crmDataReportPrice.Split(" ")[0];
-            var cost = crmDataReportPrice.Split(" ")[1];
-            return $"{symbol}{float.Parse(cost)}";
+                ["FullName"] = crmData.AccountFullName,
+                ["Fine"] = crmData.ReportNumber,
+                ["Car"] = crmData.CarLicense,
+                ["Date"] = date,
+                ["Time"] = time,
+                ["Reservation"] = string.IsNullOrWhiteSpace(crmData.ReservationNumber) ? "ליסינג" : crmData.ReservationNumber,
+                ["Address"] = crmData.ReportAddress,
+                ["Cost"] = cost,
+                ["ReducedCost"] = reducedCost,
+                ["Municipality"] = crmData.ReportCity,
+            });
+
+            CopyHtml(html);
+            _notifications.Success(UiText.CopiedToClipboard(TitleOf(key)));
+        }
+        catch (Exception ex)
+        {
+            _notifications.Error(ex, UiText.CopyFailed);
+        }
+    }
+
+    private void Copy_Template_Click(object sender, RoutedEventArgs e)
+    {
+        var key = KeyOf(sender);
+        try
+        {
+            CopyHtml(LoadTextResource($"Assets/{key}.html"));
+            _notifications.Success(UiText.CopiedToClipboard(TitleOf(key)));
+        }
+        catch (Exception ex)
+        {
+            _notifications.Error(ex, UiText.CopyFailed);
+        }
+    }
+
+    private void Paid_Click(object sender, RoutedEventArgs e)
+    {
+        var brand = KeyOf(sender);
+        try
+        {
+            var html = LoadTextResource("Assets/paid_fine.html");
+            html = ReplaceImgSrcWithDataUri(html, $"{brand}_header.png", "image/png", $"Assets/{brand}_header.png");
+            CopyHtml(html);
+            _notifications.Success(UiText.CopiedToClipboard(TitleOf(brand)));
+        }
+        catch (Exception ex)
+        {
+            _notifications.Error(ex, UiText.CopyFailed);
+        }
+    }
+
+    // ---- Template helpers ----
+
+    private static string FillTemplate(string html, Dictionary<string, string> values) =>
+        values.Aggregate(html, (current, pair) => current.Replace("{" + pair.Key + "}", pair.Value ?? ""));
+
+    private static (string Date, string Time) SplitDateTime(string value)
+    {
+        var parts = (value ?? string.Empty).Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return (parts.ElementAtOrDefault(0) ?? string.Empty, parts.ElementAtOrDefault(1) ?? string.Empty);
+    }
+
+    /// <summary>
+    /// Parses the CRM formatted price (e.g. "₪ 1,000.00" or "1,000.00 ₪") without depending
+    /// on the machine culture, and returns the full and quarter amounts with the currency symbol.
+    /// </summary>
+    internal static (string Cost, string Reduced) FormatPrices(string formatted)
+    {
+        if (string.IsNullOrWhiteSpace(formatted)) return (string.Empty, string.Empty);
+
+        var match = Regex.Match(formatted, @"\d[\d,]*(\.\d+)?");
+        if (!match.Success ||
+            !decimal.TryParse(match.Value.Replace(",", ""), NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
+        {
+            throw new UserFacingException(UiText.InvalidPrice);
         }
 
-        private static string CalculateReducedPrice(string crmDataReportPrice)
+        var symbol = formatted.Replace(match.Value, "").Trim();
+        if (symbol.Length == 0) symbol = "₪";
+
+        static string Fmt(decimal d) => d.ToString("#,0.##", CultureInfo.InvariantCulture);
+        return ($"{symbol}{Fmt(amount)}", $"{symbol}{Fmt(amount / 4)}");
+    }
+
+    private static void CopyHtml(string html)
+    {
+        var data = new DataObject();
+        data.SetData(DataFormats.Html, BuildClipboardHtml(html));
+        data.SetData(DataFormats.UnicodeText, HtmlToPlainText(html));
+        Clipboard.SetDataObject(data, true);
+    }
+
+    // ---- Resource helpers ----
+
+    private static string LoadTextResource(string relativePath)
+    {
+        StreamResourceInfoOrThrow(relativePath, out var res);
+        using var reader = new StreamReader(res.Stream, Encoding.UTF8);
+        return reader.ReadToEnd();
+    }
+
+    private static byte[] LoadBytesResource(string relativePath)
+    {
+        StreamResourceInfoOrThrow(relativePath, out var res);
+        using var ms = new MemoryStream();
+        res.Stream.CopyTo(ms);
+        return ms.ToArray();
+    }
+
+    private static void StreamResourceInfoOrThrow(string relativePath, out System.Windows.Resources.StreamResourceInfo res)
+    {
+        try
         {
-            Console.WriteLine(crmDataReportPrice);
-            if (string.IsNullOrWhiteSpace(crmDataReportPrice))
-            {
-                return string.Empty;
-            }
-
-            var symbol = crmDataReportPrice.Split(" ")[0];
-            var cost = crmDataReportPrice.Split(" ")[1];
-            return $"{symbol}{float.Parse(cost) / 4}";
+            res = Application.GetResourceStream(new Uri($"pack://application:,,,/{relativePath}"))
+                  ?? throw new UserFacingException(UiText.TemplateMissing);
         }
-
-
-        private async void Copy_Template_Click(object sender, RoutedEventArgs e)
+        catch (IOException ex)
         {
-            try
-            {
-                var fileName = (sender as FrameworkElement)?.Tag?.ToString()?.Trim().ToLowerInvariant();
-                var htmlPath   = $"Assets/{fileName}.html";
-                var html = LoadTextResource(htmlPath);
-            
-                var data = new DataObject();
-                data.SetData(DataFormats.Html, BuildClipboardHtml(html));
-                data.SetData(DataFormats.UnicodeText, HtmlToPlainText(html));
-                Clipboard.SetDataObject(data, true);
-
-                // 6) Success overlay
-                await Overlay.ShowAsync(true, $"{fileName} הועתקה ללוח. אפשר להדביק.");
-            }
-            catch (Exception ex)
-            {
-                await Overlay.ShowAsync(false, ex.Message);
-            }
+            throw new UserFacingException(UiText.TemplateMissing, ex);
         }
+    }
 
-        private async void Paid_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var brand = (sender as FrameworkElement)?.Tag?.ToString()?.Trim().ToLowerInvariant();
-                if (string.IsNullOrWhiteSpace(brand))
-                {
-                    await Overlay.ShowAsync(false, "שגיאה: לא זוהה מותג הכפתור (Tag).");
-                    return;
-                }
+    private static string ReplaceImgSrcWithDataUri(string html, string fileNameInHtml, string mime, string resourcePath)
+    {
+        var srcType = fileNameInHtml.Split('_').Last();
+        // Skip the lookup when the template has no such image.
+        if (!html.Contains($"src=\"{srcType}\"") && !html.Contains($"src='{srcType}'")) return html;
 
-                try
-                {
-                    // 1) Resolve template and images by brand
-                    var htmlPath   = $"Assets/paid_fine.html";
-                    var headerPath = $"Assets/{brand}_header.png";
+        var dataUri = $"data:{mime};base64,{Convert.ToBase64String(LoadBytesResource(resourcePath))}";
+        return html.Replace($"src=\"{srcType}\"", $"src=\"{dataUri}\"")
+                   .Replace($"src='{srcType}'", $"src=\"{dataUri}\"");
+    }
 
-                    // 2) Load HTML from Resource
-                    var html = LoadTextResource(htmlPath);
+    private static string BuildClipboardHtml(string htmlBody)
+    {
+        const string startMarker = "<!--StartFragment-->";
+        const string endMarker = "<!--EndFragment-->";
 
-                    // 3) Optional token replacement
-                    // html = html.Replace("{CustomerName}", "צורית שמן");
+        var htmlDoc =
+            $@"<!DOCTYPE html PUBLIC ""-//W3C//DTD XHTML 1.0 Transitional//EN"" ""http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"">
+<html lang=""he"" xmlns=""http://www.w3.org/1999/xhtml"">
+<head>
+<meta http-equiv=""Content-Type"" content=""text/html; charset=utf-8""/>
+<meta http-equiv=""X-UA-Compatible"" content=""IE=edge""/>
+<meta name=""viewport"" content=""width=device-width, initial-scale=1.0""/>
+<style type=""text/css"">
+body {{ margin: 0; }}
+table {{ border-spacing: 0; }}
+td {{ padding: 0; }}
+img {{ border: 0; }}
+</style>
+</head><body>
+{startMarker}
+{htmlBody}
+{endMarker}
+</body>
+</html>";
 
-                    // 4) Replace img src for header/footer with Base64 data URIs from Resources
-                    html = ReplaceImgSrcWithDataUri(html, $"{brand}_header.png", "image/png", headerPath);
-                    // 5) Put on clipboard (HTML + plain-text fallback)
-                    var data = new DataObject();
-                    data.SetData(DataFormats.Html, BuildClipboardHtml(html));
-                    data.SetData(DataFormats.UnicodeText, HtmlToPlainText(html));
-                    Clipboard.SetDataObject(data, true);
+        const string headerTemplate =
+            "Version:0.9\r\nStartHTML:{0:0000000000}\r\nEndHTML:{1:0000000000}\r\n" +
+            "StartFragment:{2:0000000000}\r\nEndFragment:{3:0000000000}\r\n";
 
-                    // 6) Success overlay
-                    await Overlay.ShowAsync(true, $"תבנית {brand} הועתקה ללוח. אפשר להדביק.");
-                }
-                catch (Exception ex)
-                {
-                    await Overlay.ShowAsync(false, $"העתקה ללוח נכשלה ({brand}): {ex.Message}");
-                }
-            }
-            catch (Exception ex)
-            {
-                await Overlay.ShowAsync(false, ex.Message);
-            }
-        }
+        var startHtml = string.Format(headerTemplate, 0, 0, 0, 0).Length;
+        var endHtml = startHtml + Encoding.UTF8.GetByteCount(htmlDoc);
 
-                // ----- Resource helpers -----
-                private static string LoadTextResource(string relativePath)
-                {
-                    var uri = new Uri($"pack://application:,,,/{relativePath}");
-                    var res = Application.GetResourceStream(uri)
-                              ?? throw new FileNotFoundException("Resource not found", relativePath);
-                    using var reader = new StreamReader(res.Stream, Encoding.UTF8);
-                    return reader.ReadToEnd();
-                }
+        var fragmentStartInHtml = htmlDoc.IndexOf(startMarker, StringComparison.Ordinal);
+        var fragmentEndInHtml = htmlDoc.IndexOf(endMarker, StringComparison.Ordinal);
 
-                private static byte[] LoadBytesResource(string relativePath)
-                {
-                    var uri = new Uri($"pack://application:,,,/{relativePath}");
-                    var res = Application.GetResourceStream(uri)
-                              ?? throw new FileNotFoundException("Resource not found", relativePath);
-                    using var ms = new MemoryStream();
-                    res.Stream.CopyTo(ms);
-                    return ms.ToArray();
-                }
+        var startFragment = startHtml + Encoding.UTF8.GetByteCount(htmlDoc[..fragmentStartInHtml]) +
+                            Encoding.UTF8.GetByteCount(startMarker);
+        var endFragment = startHtml + Encoding.UTF8.GetByteCount(htmlDoc[..fragmentEndInHtml]);
 
-                private static string ReplaceImgSrcWithDataUri(string html, string fileNameInHtml, string mime, string resourcePath)
-                {
-                    string base64 = Convert.ToBase64String(LoadBytesResource(resourcePath));
-                    string dataUri = $"data:{mime};base64,{base64}";
-                    var srcType = fileNameInHtml.Split('_').Last();
-                    // Replace both quote styles
-                    html = html.Replace($"src=\"{srcType}\"", $"src=\"{dataUri}\"");
-                    html = html.Replace($"src='{srcType}'", $"src=\"{dataUri}\"");
-                    return html;
-                }
+        return string.Format(headerTemplate, startHtml, endHtml, startFragment, endFragment) + htmlDoc;
+    }
 
-                // ----- Keep your clipboard/overlay helpers -----
-                private static string BuildClipboardHtml(string htmlBody)
-                {
-                    const string startMarker = "<!--StartFragment-->";
-                    const string endMarker = "<!--EndFragment-->";
-
-                    string htmlDoc =
-        $@"<!DOCTYPE html PUBLIC ""-//W3C//DTD XHTML 1.0 Transitional//EN"" ""http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"">
-        <html lang=""he"" xmlns=""http://www.w3.org/1999/xhtml"">
-        <head>
-                <meta http-equiv=""Content-Type"" content=""text/html; charset=utf-8""/>
-                <meta http-equiv=""X-UA-Compatible"" content=""IE=edge""/>
-                <meta name=""viewport"" content=""width=device-width, initial-scale=1.0""/>
-                <title>Police fine email</title>
-                <style type=""text/css"">
-                body {{
-                        margin: 0;
-                }}
-                table {{
-                        border-spacing: 0;
-                }}
-                td {{
-                        padding: 0;
-                }}
-                img {{
-                        border: 0;
-                }}
-                </style>
-        </head><body>
-        {startMarker}
-        {htmlBody}
-        {endMarker}
-        </body>
-        </html>";
-
-                    string headerTemplate =
-                        "Version:0.9\r\nStartHTML:{0:0000000000}\r\nEndHTML:{1:0000000000}\r\n" +
-                        "StartFragment:{2:0000000000}\r\nEndFragment:{3:0000000000}\r\n";
-
-                    string provisionalHeader = string.Format(headerTemplate, 0, 0, 0, 0);
-                    int startHTML = provisionalHeader.Length;
-                    int endHTML = startHTML + Encoding.UTF8.GetByteCount(htmlDoc);
-
-                    int fragmentStartInHtml = htmlDoc.IndexOf(startMarker, StringComparison.Ordinal);
-                    int fragmentEndInHtml = htmlDoc.IndexOf(endMarker, StringComparison.Ordinal);
-
-                    int startFragment = startHTML + Encoding.UTF8.GetByteCount(htmlDoc.Substring(0, fragmentStartInHtml)) + Encoding.UTF8.GetByteCount(startMarker);
-                    int endFragment = startHTML + Encoding.UTF8.GetByteCount(htmlDoc.Substring(0, fragmentEndInHtml));
-
-                    string finalHeader = string.Format(headerTemplate, startHTML, endHTML, startFragment, endFragment);
-                    return finalHeader + htmlDoc;
-                }
-
-                private static string HtmlToPlainText(string html)
-                {
-                    string s = html.Replace("<br>", "\n").Replace("<br/>", "\n").Replace("<br />", "\n");
-                    s = s.Replace("</p>", "\n").Replace("</div>", "\n");
-                    s = System.Text.RegularExpressions.Regex.Replace(s, "<.*?>", string.Empty);
-                    s = System.Net.WebUtility.HtmlDecode(s);
-                    s = System.Text.RegularExpressions.Regex.Replace(s, @"\n{3,}", "\n\n");
-                    return s.Trim();
-                }
-
-              
-
+    private static string HtmlToPlainText(string html)
+    {
+        var s = html.Replace("<br>", "\n").Replace("<br/>", "\n").Replace("<br />", "\n");
+        s = s.Replace("</p>", "\n").Replace("</div>", "\n");
+        s = Regex.Replace(s, "<.*?>", string.Empty);
+        s = System.Net.WebUtility.HtmlDecode(s);
+        s = Regex.Replace(s, @"\n{3,}", "\n\n");
+        return s.Trim();
     }
 }

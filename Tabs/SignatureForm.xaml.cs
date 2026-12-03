@@ -1,152 +1,150 @@
-﻿using System.Diagnostics;
-using System.Globalization;
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
-using System.Text.RegularExpressions;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
+using Reports.Resources;
 using Reports.Services.Templates;
+using Reports.Services.UI;
 using Reports.Utilities;
+using Reports.ViewModels;
 using Xceed.Words.NET;
 
 namespace Reports.Tabs;
 
-public partial class SignatureForm
+public sealed class SignatureView : FormViewModelBase
 {
-        private readonly ITemplateCatalog _templateCatalog;
-        
-        public SignatureForm(ITemplateCatalog templateCatalog)
+    private const string BrandKey = "Signature.Brand";
+    private readonly UserSettingsService _settings;
+
+    private bool _isGoto;
+    private string _for = string.Empty, _report = string.Empty, _car = string.Empty,
+        _name = string.Empty, _id = string.Empty, _license = string.Empty, _address = string.Empty;
+
+    public SignatureView(UserSettingsService settings) : base(1)
+    {
+        _settings = settings;
+        _isGoto = settings.GetSticky(BrandKey) == "goto";
+
+        Rule(0, nameof(Report), () => Required(Report));
+        Rule(0, nameof(Car), () => Required(Car));
+        Rule(0, nameof(Name), () => Required(Name));
+        Rule(0, nameof(Id), () => Required(Id));
+    }
+
+    /// <summary>Remembered between runs and app restarts.</summary>
+    public bool IsGoto
+    {
+        get => _isGoto;
+        set
         {
-            InitializeComponent();
-            _templateCatalog = templateCatalog;
-            DataContext = this;
+            if (!SetField(ref _isGoto, value)) return;
+            OnPropertyChanged(nameof(IsAutotel));
+            _settings.SetSticky(BrandKey, Brand);
         }
-    
-            // Allow only numbers
-        private void NumberOnly(object sender, TextCompositionEventArgs e)
-        {
-            e.Handled = !MyRegex().IsMatch(e.Text);
-        }
-        
-        private async void Submit_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                LoadingOverlay.Visibility = Visibility.Visible;
-                RootForm.IsEnabled = false;
-            
-                var toggle = TogglePanel.IsChecked ? "goto" : "autotel";
-            
-                var options = new FieldCollectorOptions
-                {
-                    // optional Hebrew formatting:
-                    BooleanFormatter = b => b ? "כן" : "לא",
-                    DateFormatter    = dt => dt.ToString("dd/MM/yyyy", new CultureInfo("he-IL")),
-                };
+    }
 
-                var fields = FormFieldCollector.CollectFields(RootForm, options);
+    public bool IsAutotel { get => !IsGoto; set => IsGoto = !value; }
+    public string Brand => IsGoto ? "goto" : "autotel";
 
-                // Downloads folder
-                var downloadsPath = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                    "Downloads"
-                );
-                Directory.CreateDirectory(downloadsPath);
+    public string For { get => _for; set => SetField(ref _for, value ?? ""); }
+    public string Report { get => _report; set => SetField(ref _report, value ?? ""); }
+    public string Car { get => _car; set => SetField(ref _car, value ?? ""); }
+    public string Name { get => _name; set => SetField(ref _name, value ?? ""); }
+    public string Id { get => _id; set => SetField(ref _id, value ?? ""); }
+    public string License { get => _license; set => SetField(ref _license, value ?? ""); }
+    public string Address { get => _address; set => SetField(ref _address, value ?? ""); }
 
-                fields.TryGetValue("Name", out var nameValue);
-                var safeName = FileNameUtils.SanitizeFileName(nameValue ?? string.Empty);
-                var docxPath = Path.Combine(downloadsPath, $"Signature - {safeName}.docx");
+    /// <summary>Template tokens: &lt;&lt;Name&gt;&gt; etc.</summary>
+    public Dictionary<string, string> ToFields() => new()
+    {
+        ["For"] = For.Trim(), ["Report"] = Report.Trim(), ["Car"] = Car.Trim(), ["Name"] = Name.Trim(),
+        ["Id"] = Id.Trim(), ["License"] = License.Trim(), ["Address"] = Address.Trim(),
+    };
 
-                try
-                {
-                    await Task.Run(() =>
-                    {
-                        // Extract embedded template to memory
-                        var assembly = Assembly.GetExecutingAssembly();
-                        var resourceName = _templateCatalog.SignatureTemplate(toggle);
-
-
-                        using Stream? stream = assembly.GetManifestResourceStream(resourceName);
-                        if (stream == null)
-                        {
-                            MessageBox.Show("Template not found in resources. Check resource name.");
-                            return;
-                        }
-
-                        // Copy embedded template to a temp file so DocX can load it
-                        var tempTemplatePath = Path.Combine(Path.GetTempPath(), "signature_template.docx");
-                        using (var fileStream = File.Create(tempTemplatePath))
-                        {
-                            stream.CopyTo(fileStream);
-                        }
-
-                        // Load with DocX
-                        var doc = DocX.Load(tempTemplatePath);
-
-
-                        TokenMerge.ReplaceTokens(doc, fields);
-
-                        try
-                        {
-                            // Save updated Word file
-                            doc.SaveAs(docxPath);
-                        }
-                        catch (IOException)
-                        {
-                            MessageBox.Show("Please close 'Updated.docx' and try again.", "File In Use",
-                                MessageBoxButton.OK,
-                                MessageBoxImage.Warning);
-                        }
-                        finally
-                        {
-                            try
-                            {
-                                File.Delete(tempTemplatePath);
-                            }
-                            catch
-                            {
-                                /* ignore */
-                            }
-                        }
-                    });
-
-
-                    // Open the generated file
-                    Process.Start(new ProcessStartInfo
-                    {
-                        FileName = docxPath,
-                        UseShellExecute = true
-                    });
-
-
-                    foreach (var tb in FormFieldCollector.FindVisualChildren<TextBox>(RootForm))
-                        tb.Clear();
-                }
-                catch (IOException ioEx)
-                {
-                    MessageBox.Show(ioEx.Message, "File In Use",
-                        MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(ex.Message, "Error",
-                        MessageBoxButton.OK, MessageBoxImage.Error);
-                }
-                finally
-                {
-                    LoadingOverlay.Visibility = Visibility.Collapsed;
-                    RootForm.IsEnabled = true;
-                }
-            }
-            catch (Exception)
-            {
-                 // TODO handle exception
-            }
-        }
-        
-        [GeneratedRegex("^[0-9-]+$")]
-        private static partial Regex MyRegex();
-    
+    /// <summary>Clears the form but keeps the brand choice.</summary>
+    public void Clear()
+    {
+        For = Report = Car = Name = Id = License = Address = string.Empty;
+        ClearErrors();
+    }
 }
 
+public partial class SignatureForm
+{
+    private readonly ITemplateCatalog _templateCatalog;
+    private readonly INotificationService _notifications;
+
+    public SignatureView View { get; }
+
+    public SignatureForm(ITemplateCatalog templateCatalog, INotificationService notifications, UserSettingsService settings)
+    {
+        InitializeComponent();
+        _templateCatalog = templateCatalog;
+        _notifications = notifications;
+        View = new SignatureView(settings);
+        DataContext = this;
+    }
+
+    private async void Submit_Click(object sender, RoutedEventArgs e)
+    {
+        if (!FocusHelper.ValidateAndFocus(this, View, 0)) return;
+
+        var fields = View.ToFields();
+        var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        var fileName = $"Signature - {FileNameUtils.SanitizeFileName(fields["Name"])}.docx";
+        var docxPath = Path.Combine(downloads, fileName);
+        var resourceName = _templateCatalog.SignatureTemplate(View.Brand);
+
+        try
+        {
+            using (Loading.BeginScope(UiText.CreatingSignature))
+            {
+                await Task.Run(() => Generate(resourceName, fields, downloads, docxPath));
+            }
+
+            Process.Start(new ProcessStartInfo(docxPath) { UseShellExecute = true });
+            View.Clear();
+            FocusHelper.FocusFirstInputLater(this);
+
+            _notifications.Success(UiText.SignatureCreated, NotificationAction.OpenFolder(docxPath));
+        }
+        catch (FileNotFoundException ex)
+        {
+            _notifications.Error(UiText.TemplateMissing, ex);
+        }
+        catch (IOException ex)
+        {
+            // Most often the previous copy is still open in Word.
+            _notifications.Error(UiText.CloseFileAndRetry(fileName), ex);
+        }
+        catch (Exception ex)
+        {
+            _notifications.Error(ex, "יצירת טופס החתימה נכשלה.");
+        }
+    }
+
+    /// <summary>Runs off the UI thread; throws instead of showing UI.</summary>
+    private static void Generate(string resourceName, Dictionary<string, string> fields, string folder, string docxPath)
+    {
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName)
+                           ?? throw new FileNotFoundException($"Embedded template not found: {resourceName}");
+
+        Directory.CreateDirectory(folder);
+
+        // Unique temp copy so two runs never collide.
+        var tempTemplatePath = Path.Combine(Path.GetTempPath(), $"signature_template_{Guid.NewGuid():N}.docx");
+        try
+        {
+            using (var fileStream = File.Create(tempTemplatePath))
+                stream.CopyTo(fileStream);
+
+            using var doc = DocX.Load(tempTemplatePath);
+            TokenMerge.ReplaceTokens(doc, fields);
+            doc.SaveAs(docxPath);
+        }
+        finally
+        {
+            try { File.Delete(tempTemplatePath); } catch { /* best effort */ }
+        }
+    }
+}

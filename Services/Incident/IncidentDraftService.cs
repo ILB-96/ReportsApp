@@ -4,6 +4,9 @@ using System.Text.Json;
 using Reports.Services.Crm;
 using Reports.Tabs.CreateIncident;
 
+using Reports.Resources;
+using Reports.Services.UI;
+
 namespace Reports.Services.Incident;
 
 public interface IIncidentDraftService
@@ -29,18 +32,17 @@ public sealed class IncidentDraftService(
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.Url))
-            throw new InvalidOperationException("URL is required.");
+            throw new UserFacingException("יש להזין קישור ל-CRM.");
 
         var brand = brandResolver.ServiceTypeFromUrl(request.Url);
         if (string.IsNullOrWhiteSpace(brand))
-            throw new InvalidOperationException("Could not determine service type from URL.");
+            throw new UserFacingException("לא ניתן לזהות את המותג מהקישור. ודא שזה קישור CRM תקין.");
         var fineData = ExtractFineData(request.Data);
         
         var cookies = cookieProvider.GetCookiesForUrl(request.Url);
         
         if (cookies.Count == 0)
-            throw new InvalidOperationException(
-                "No CRM cookies were found for this URL. Open the CRM tab in Chrome and try again.");
+            throw new UserFacingException(UiText.NoCrmCookies);
         
         var baseUri = brandResolver.BaseUri(brand);
         

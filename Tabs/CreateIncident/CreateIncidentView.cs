@@ -1,25 +1,20 @@
-﻿using System.ComponentModel;
-using System.Diagnostics;
-using System.Reflection;
-using System.Runtime.CompilerServices;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
-using System.Windows;
-using Reports.Services.Crm;
 using FuzzySharp;
-using FuzzySharp.SimilarityRatio;
-using FuzzySharp.SimilarityRatio.Scorer.Composite;
-using Process = FuzzySharp.Process;
+using Reports.Resources;
+using Reports.Services.Crm;
+using Reports.ViewModels;
 
 namespace Reports.Tabs.CreateIncident;
 
-public sealed partial class CreateIncidentView : INotifyPropertyChanged
+public sealed class CreateIncidentView : FormViewModelBase
 {
     private string _url = string.Empty;
     private string _data = string.Empty;
     private string _reportAddress = string.Empty;
     private string _reportNumber = string.Empty;
     private string _reportReason = string.Empty;
-    private int _reportCost = 0;
+    private string _reportCost = string.Empty;
     private string _municipality = string.Empty;
     private string _description = string.Empty;
     private string _carLicense = string.Empty;
@@ -28,143 +23,119 @@ public sealed partial class CreateIncidentView : INotifyPropertyChanged
     private string _executionDate = string.Empty;
     private string _accountId = string.Empty;
     private string _serviceType = string.Empty;
-    
 
-    private Visibility _inputPanelVisibility = Visibility.Visible;
-    private Visibility _dataPanelVisibility = Visibility.Collapsed;
+    public CreateIncidentView() : base(2)
+    {
+        Rule(0, nameof(Url), () => CheckUrl(Url));
+        Rule(1, nameof(AccountId), () => Required(AccountId));
+        Rule(1, nameof(ReportNumber), () => Required(ReportNumber));
+        Rule(1, nameof(CarLicense), () => Required(CarLicense));
+        Rule(1, nameof(ReportCost), () => CheckWholeNumber(ReportCost));
+    }
 
-    public string Url { get => _url; set => SetField(ref _url, value); }
-    public string Data { get => _data; set => SetField(ref _data, value); }
-    public string CarLicense { get => _carLicense; set => SetField(ref _carLicense, value); }
-    public string VehicleId { get => _vehicleId; set => SetField(ref _vehicleId, value); }
-    public string ReservationNumber { get => _reservationNumber; set => SetField(ref _reservationNumber, value); }
-    public string ReportAddress { get => _reportAddress; set => SetField(ref _reportAddress, value); }
-    public string ReportNumber { get => _reportNumber; set => SetField(ref _reportNumber, value); }
-    public string ReportReason { get => _reportReason; set => SetField(ref _reportReason, value); }
-    public int ReportCost { get => _reportCost; set => SetField(ref _reportCost, value); }
-    public string Description { get => _description; set => SetField(ref _description, value); }
-    public string ExecutionDate { get => _executionDate; set => SetField(ref _executionDate, value); }
-    public string AccountId { get => _accountId; set => SetField(ref _accountId, value); }
-    public string ServiceType { get => _serviceType; set => SetField(ref _serviceType, value); }
+    public string Url { get => _url; set => SetField(ref _url, value ?? string.Empty); }
+    public string Data { get => _data; set => SetField(ref _data, value ?? string.Empty); }
+    public string CarLicense { get => _carLicense; set => SetField(ref _carLicense, value ?? string.Empty); }
+    public string VehicleId { get => _vehicleId; set => SetField(ref _vehicleId, value ?? string.Empty); }
+    public string ReservationNumber { get => _reservationNumber; set => SetField(ref _reservationNumber, value ?? string.Empty); }
+    public string ReportAddress { get => _reportAddress; set => SetField(ref _reportAddress, value ?? string.Empty); }
+    public string ReportNumber { get => _reportNumber; set => SetField(ref _reportNumber, value ?? string.Empty); }
+    public string ReportReason { get => _reportReason; set => SetField(ref _reportReason, value ?? string.Empty); }
+
+    /// <summary>Text so bad input gets a message instead of a silent red border; whole shekels.</summary>
+    public string ReportCost { get => _reportCost; set => SetField(ref _reportCost, value ?? string.Empty); }
+
+    public string Description { get => _description; set => SetField(ref _description, value ?? string.Empty); }
+    public string ExecutionDate { get => _executionDate; set => SetField(ref _executionDate, value ?? string.Empty); }
+    public string AccountId { get => _accountId; set => SetField(ref _accountId, value ?? string.Empty); }
+    public string ServiceType { get => _serviceType; set => SetField(ref _serviceType, value ?? string.Empty); }
+
     public string Municipality
     {
         get => _municipality;
         set
         {
-            if (SetField(ref _municipality, value))
+            if (SetField(ref _municipality, value ?? string.Empty))
                 OnPropertyChanged(nameof(ReportReasonNames));   // refresh the combo's list
         }
     }
 
+    private bool IsTelAviv => Municipality.Contains("תל אביב");
+
     public IEnumerable<string> ReportReasonNames =>
-        (Municipality.Contains("תל אביב")
-            ? TelAvivReportReasonByName
-            : OthersReportReasonByName2)
-        .Keys;
+        (IsTelAviv ? TelAvivReportReasonByName : OthersReportReasonByName2).Keys.Where(k => k.Length > 0);
 
-    public Visibility InputPanelVisibility
-    {
-        get => _inputPanelVisibility;
-        set => SetField(ref _inputPanelVisibility, value);
-    }
-
-    public Visibility DataPanelVisibility
-    {
-        get => _dataPanelVisibility;
-        set => SetField(ref _dataPanelVisibility, value);
-    }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    public void ShowInput()
-    {
-        InputPanelVisibility = Visibility.Visible;
-        DataPanelVisibility = Visibility.Collapsed;
-    }
-
-    public void ShowData()
-    {
-        InputPanelVisibility = Visibility.Collapsed;
-        DataPanelVisibility = Visibility.Visible;
-    }
-    
-
-    private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value))
-            return false;
-        field = value;
-        OnPropertyChanged(propertyName);
-        return true;
-    }
-
-    private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-    
-    public sealed class IncidentRequestData 
+    public sealed class IncidentRequestData
     {
         public required string Url { get; init; }
         public required string Data { get; init; }
     }
-    public IncidentRequestData ToDraftRequest()
+
+    public IncidentRequestData ToDraftRequest() => new() { Url = Url.Trim(), Data = Data.Trim() };
+
+    public void FillFromDraft(ParkingFinePayload draft)
     {
-        return new IncidentRequestData
-        {
-            Url = Url.Trim(),
-            Data = Data.Trim()
-        };
-    }
-    public void FillFromDraft(ParkingFinePayload? draft)
-    {
-        AccountId = draft.AccountId;
+        AccountId = draft.AccountId ?? string.Empty;
         ExecutionDate = draft.ExecutionDate;
         CarLicense = draft.VehiclePlateNumber;
-        VehicleId = draft.VehicleId;
+        VehicleId = draft.VehicleId ?? string.Empty;
         ReportNumber = draft.ReportNumber;
         ReportAddress = draft.ReportAddress;
         Municipality = draft.Municipality;
-        ReportReason = draft.ReportReason;
-        ReportCost = draft.ReportCost;
-        Description = draft.Description;
+        ReportReason = draft.ReportReason ?? string.Empty;
+        ReportCost = draft.ReportCost == 0 ? string.Empty : draft.ReportCost.ToString(CultureInfo.InvariantCulture);
+        Description = draft.Description ?? string.Empty;
     }
-    public ParkingFinePayload ToSubmission()
+
+    /// <param name="reasonId">Already resolved (and possibly confirmed empty) by the page.</param>
+    public ParkingFinePayload ToSubmission(string? reasonId)
     {
-        var cityId = Municipality.Contains("תל אביב") ? "2be8fb17-f8aa-ed11-aad0-6045bd895af9": "4ce8fb17-f8aa-ed11-aad0-6045bd895af9";
+        var cityId = IsTelAviv ? "2be8fb17-f8aa-ed11-aad0-6045bd895af9" : "4ce8fb17-f8aa-ed11-aad0-6045bd895af9";
         int? store = ServiceType switch
         {
             "colmobil" => 962940000,
             "lease" => 962940002,
             _ => null
         };
-        
+
         return new ParkingFinePayload
         (
-        ExecutionDate: ExecutionDate,
-        VehiclePlateNumber: CarLicense,
-        ReservationNumber: ReservationNumber,
-        VehicleId: VehicleId,
-        ReportNumber: ReportNumber,
-        ReportAddress: ReportAddress,
-        Municipality: Municipality,
-        ReportReason: ResolveReportReasonId(),
-        ReportCost: ReportCost,
-        AccountId: AccountId,
-        Description: Description,
-        CityId: cityId,
-        Store: store,
-        ServiceType: ServiceType
+            ExecutionDate: ExecutionDate,
+            VehiclePlateNumber: CarLicense.Trim(),
+            ReservationNumber: ReservationNumber.Trim(),
+            VehicleId: VehicleId.Trim(),
+            ReportNumber: ReportNumber.Trim(),
+            ReportAddress: ReportAddress,
+            Municipality: Municipality,
+            ReportReason: reasonId,
+            ReportCost: int.TryParse(ReportCost.Trim().Replace(",", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out var cost) ? cost : 0,
+            AccountId: AccountId.Trim(),
+            Description: Description,
+            CityId: cityId,
+            Store: store,
+            ServiceType: ServiceType
         );
     }
-    
+
+    /// <summary>Clears every field to "" (never null) and returns to step 1.</summary>
+    public void Clear()
+    {
+        Url = Data = ReportAddress = ReportNumber = ReportReason = ReportCost = Municipality = Description =
+            CarLicense = VehicleId = ReservationNumber = ExecutionDate = AccountId = ServiceType = string.Empty;
+        ClearErrors();
+        ShowInput();
+    }
+
     private const int MinScore = 65;
     private const int AmbiguityGap = 3;
 
     private static int Score(string a, string b) =>
         (Fuzz.TokenSortRatio(a, b) + Fuzz.TokenSetRatio(a, b)) / 2;
 
-    private string? ResolveReportReasonId()
+    /// <summary>Best matching reason id, or null when nothing matches confidently.</summary>
+    public string? ResolveReportReasonId()
     {
-        var dict = Municipality.Contains("תל אביב") ? TelAvivReportReasonByName : OthersReportReasonByName2;
+        var dict = IsTelAviv ? TelAvivReportReasonByName : OthersReportReasonByName2;
         var typed = NormalizeReason(ReportReason);
         if (typed.Length == 0) return null;
 
@@ -199,20 +170,6 @@ public sealed partial class CreateIncidentView : INotifyPropertyChanged
     }
 
     
-    
-    public void Reset()
-    {
-        var props = GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.CanWrite);
-
-        foreach (var p in props)
-        {
-            var defaultValue = p.PropertyType.IsValueType
-                ? Activator.CreateInstance(p.PropertyType)
-                : null;
-            p.SetValue(this, defaultValue);
-        }
-    }
     
     private static readonly Dictionary<string, string?> TelAvivReportReasonByName = new(StringComparer.Ordinal)
     {
@@ -273,5 +230,4 @@ public sealed partial class CreateIncidentView : INotifyPropertyChanged
         ["חניה כפולה"] = "bdd2ed97-69f5-ed11-8849-6045bd895a41",
         ["מהירות מ 31 עד 40 קמ\"ש מעל, דרך בין עירונית"] = "e060d880-9cd6-f011-8544-7c1e5229d764",
     };
-
 }

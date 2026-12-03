@@ -2,12 +2,13 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Name="Root">
+    <!-- Alt+Down opens the list (built-in ComboBox behaviour). -->
     <ComboBox x:Name="Combo"
               IsEditable="True"
-              IsTextSearchEnabled="True"
+              IsTextSearchEnabled="False"
               StaysOpenOnEdit="True"
-              ItemsSource="{Binding ItemsSource, ElementName=Root}"
+              ToolTip="{Binding PlaceholderText, ElementName=Root}"
               Text="{Binding Text, ElementName=Root, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
               PreviewMouseLeftButtonDown="Combo_PreviewMouseLeftButtonDown"
-              GotKeyboardFocus="Combo_GotKeyboardFocus"/>
+              PreviewKeyDown="Combo_PreviewKeyDown"/>
 </UserControl>
