@@ -1,0 +1,170 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                    xmlns:controls="clr-namespace:Reports.Controls">
+
+    <!-- ===== Brand / action colours (one place to change them) ===== -->
+    <SolidColorBrush x:Key="BrandAutotelBrush" Color="#F97316"/>
+    <SolidColorBrush x:Key="BrandAutotelHoverBrush" Color="#EA580C"/>
+    <SolidColorBrush x:Key="BrandGotoBrush" Color="#0F766E"/>
+    <SolidColorBrush x:Key="BrandGotoHoverBrush" Color="#115E59"/>
+    <SolidColorBrush x:Key="BrandLeaseBrush" Color="#2563EB"/>
+    <SolidColorBrush x:Key="BrandLeaseHoverBrush" Color="#1D4ED8"/>
+    <SolidColorBrush x:Key="TemplateFineBrush" Color="#9333EA"/>
+    <SolidColorBrush x:Key="TemplateFineHoverBrush" Color="#7E22CE"/>
+    <SolidColorBrush x:Key="TemplateTransferBrush" Color="#4F46E5"/>
+    <SolidColorBrush x:Key="TemplateTransferHoverBrush" Color="#4338CA"/>
+    <SolidColorBrush x:Key="TemplateAlertBrush" Color="#BE123C"/>
+    <SolidColorBrush x:Key="TemplateAlertHoverBrush" Color="#9F1239"/>
+    <SolidColorBrush x:Key="TemplateNeutralBrush" Color="#475569"/>
+    <SolidColorBrush x:Key="TemplateNeutralHoverBrush" Color="#334155"/>
+
+    <SolidColorBrush x:Key="RequiredMarkerBrush" Color="#C42B1C"/>
+    <SolidColorBrush x:Key="StatusOkBrush" Color="#0F7B0F"/>
+    <SolidColorBrush x:Key="StatusBadBrush" Color="#C42B1C"/>
+
+    <!-- ===== Typography ===== -->
+    <Style x:Key="PageTitleStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="20"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+    </Style>
+
+    <Style x:Key="PageSubtitleStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Margin" Value="0,2,0,0"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+    </Style>
+
+    <Style x:Key="SectionTitleStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Margin" Value="0,12,0,4"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+    </Style>
+
+    <!-- Label above a field (single-column forms) -->
+    <Style x:Key="FormLabelStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Margin" Value="0,10,0,4"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+    </Style>
+
+    <!-- Label beside a field (two-column grids) -->
+    <Style x:Key="GridLabelStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="0,8,8,0"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+    </Style>
+
+    <Style x:Key="FieldHintStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="Margin" Value="2,2,0,0"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}"/>
+    </Style>
+
+    <Style x:Key="RequiredMarkerStyle" TargetType="Run">
+        <Setter Property="Foreground" Value="{StaticResource RequiredMarkerBrush}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+
+    <Style x:Key="StepIndicatorStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Margin" Value="0,0,0,8"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+    </Style>
+
+    <!-- Hebrew validation message under each invalid field -->
+    <ControlTemplate x:Key="HebrewValidationTemplate">
+        <DockPanel LastChildFill="True">
+            <TextBlock DockPanel.Dock="Bottom"
+                       Margin="2,2,0,0"
+                       FontSize="11"
+                       Foreground="{StaticResource StatusBadBrush}"
+                       Text="{Binding [0].ErrorContent}"/>
+            <Border BorderBrush="{StaticResource StatusBadBrush}" BorderThickness="1" CornerRadius="4">
+                <AdornedElementPlaceholder/>
+            </Border>
+        </DockPanel>
+    </ControlTemplate>
+
+    <!-- Implicit: every text field shows Hebrew errors underneath and makes room for them. -->
+    <Style TargetType="ui:TextBox" BasedOn="{StaticResource {x:Type ui:TextBox}}">
+        <Setter Property="Margin" Value="0,6,0,0"/>
+        <!-- WPF-UI shows an "X" on focus that takes space from the text and makes the text jump. -->
+        <Setter Property="ClearButtonEnabled" Value="False"/>
+        <Setter Property="TextAlignment" Value="Right"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="Validation.ErrorTemplate" Value="{StaticResource HebrewValidationTemplate}"/>
+        <Style.Triggers>
+            <Trigger Property="Validation.HasError" Value="True">
+                <Setter Property="Margin" Value="0,6,0,16"/>
+                <Setter Property="ToolTip" Value="{Binding (Validation.Errors)[0].ErrorContent, RelativeSource={RelativeSource Self}}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="controls:FuzzyUrlComboBox">
+        <Setter Property="Margin" Value="0,6,0,0"/>
+        <Setter Property="Validation.ErrorTemplate" Value="{StaticResource HebrewValidationTemplate}"/>
+        <Style.Triggers>
+            <Trigger Property="Validation.HasError" Value="True">
+                <Setter Property="Margin" Value="0,6,0,16"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- ===== Buttons ===== -->
+    <Style x:Key="PrimaryActionButtonStyle" TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+        <Setter Property="Appearance" Value="Primary"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="Margin" Value="4,20,0,0"/>
+        <Setter Property="MinHeight" Value="34"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+
+    <Style x:Key="SecondaryActionButtonStyle" TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+        <Setter Property="Appearance" Value="Secondary"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="Margin" Value="4,20,0,0"/>
+        <Setter Property="MinHeight" Value="34"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+
+    <!-- Coloured template buttons on the Shortcuts page. Set Background + Tag (= hover brush). -->
+    <Style x:Key="TemplateButtonStyle" TargetType="Button">
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Height" Value="38"/>
+        <Setter Property="Margin" Value="0,6"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="10,0">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.85"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}"/>
+                            <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>
