@@ -54,7 +54,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <TextBlock Grid.ColumnSpan="5" Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/>
+                <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal"><TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.FetchedCaseText}" Visibility="{Binding View.FetchedCaseVisibility}" ToolTip="{Binding View.FetchedUrl}"/></StackPanel>
 
                 <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="שם מלא"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
                 <ui:TextBox Grid.Row="1" Grid.Column="1" Text="{Binding View.FullName, UpdateSourceTrigger=PropertyChanged}"/>

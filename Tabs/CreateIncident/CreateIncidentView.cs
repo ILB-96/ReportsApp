@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using FuzzySharp;
 using Reports.Resources;
@@ -73,6 +73,9 @@ public sealed class CreateIncidentView : FormViewModelBase
 
     public IncidentRequestData ToDraftRequest() => new() { Url = Url.Trim(), Data = Data.Trim() };
 
+    /// <summary>For the final send: the link the data was fetched from, not the current link field.</summary>
+    public IncidentRequestData ToSubmitRequest() => new() { Url = UrlForSubmit(Url), Data = Data.Trim() };
+
     public void FillFromDraft(ParkingFinePayload draft)
     {
         AccountId = draft.AccountId ?? string.Empty;
@@ -123,6 +126,7 @@ public sealed class CreateIncidentView : FormViewModelBase
         Url = Data = ReportAddress = ReportNumber = ReportReason = ReportCost = Municipality = Description =
             CarLicense = VehicleId = ReservationNumber = ExecutionDate = AccountId = ServiceType = string.Empty;
         ClearErrors();
+        ForgetFetch();
         ShowInput();
     }
 

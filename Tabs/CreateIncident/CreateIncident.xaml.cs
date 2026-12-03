@@ -10,6 +10,7 @@ namespace Reports.Tabs.CreateIncident;
 
 public partial class CreateIncident : Page
 {
+    private readonly ICrmBrandResolver _brandResolver;
     private readonly IIncidentDraftService _incidentDraftService;
     private readonly IIncidentSubmissionService _incidentSubmissionService;
     private readonly INotificationService _notifications;
@@ -31,6 +32,7 @@ public partial class CreateIncident : Page
         _incidentSubmissionService = incidentSubmissionService;
         _notifications = notifications;
         ServiceTypes = brandResolver.ServiceTypes;
+        _brandResolver = brandResolver;
         SyncStore = syncStore;
 
         DataContext = this;
@@ -45,13 +47,15 @@ public partial class CreateIncident : Page
             using var scope = Loading.BeginScope(UiText.FetchingCase, UiText.MayTakeSeconds, cancelable: true);
             var ct = scope.Token;
 
-            var draft = await _incidentDraftService.LoadDraftAsync(View.ToDraftRequest(), ct);
+            var request = View.ToDraftRequest();
+            var draft = await _incidentDraftService.LoadDraftAsync(request, ct);
             ct.ThrowIfCancellationRequested();
 
             if (draft is null)
                 throw new UserFacingException("לא נמצאו פרטי דוח בטקסט שהודבק. בדוק את הטקסט ונסה שוב.");
 
             View.FillFromDraft(draft);
+            View.RememberFetch(request.Url, _brandResolver.ServiceTypeFromUrl(request.Url));
             GoTo(1);
         }
         catch (Exception ex)
@@ -75,7 +79,7 @@ public partial class CreateIncident : Page
         {
             using (Loading.BeginScope(UiText.CreatingCase, UiText.MayTakeSeconds))
             {
-                await _incidentSubmissionService.SubmitAsync(View.ToSubmission(reasonId), View.ToDraftRequest());
+                await _incidentSubmissionService.SubmitAsync(View.ToSubmission(reasonId), View.ToSubmitRequest());
             }
 
             View.Clear();

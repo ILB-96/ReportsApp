@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using DocumentFormat.OpenXml;
@@ -128,20 +128,29 @@ public sealed class DriverSubmissionService(
             AgreementGenerated = shouldGenerateAgreement
         };
     }
+    private static DateTime ParseReservationDate(string? value, string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            throw new UserFacingException($"חסר {fieldName} — אי אפשר להפיק קבלת הזמנה.");
+        if (!DateInputParser.TryParse(value, out var date))
+            throw new UserFacingException($"{fieldName} לא תקין: \"{value}\". הפורמט הנדרש: dd/MM/yyyy HH:mm");
+        return date;
+    }
+
     private async Task<string> GenerateReservationAsync(ReservationReceipt reservation, string accountFolder, CancellationToken ct)
     {
         var fields = new Dictionary<string, string>
         {
             ["Name"] = reservation.DriverName ?? "",
-            ["Date"] = DateInputParser.Parse(reservation.ReservationEndTime).ToString("dd/MM/yyyy"),
+            ["Date"] = ParseReservationDate(reservation.ReservationEndTime, "תאריך סיום ההזמנה").ToString("dd/MM/yyyy"),
             ["Id"] = reservation.DriverId ?? "",
             ["Car"] = reservation.CarType ?? "",
             ["CarId"] = reservation.CarLicense ?? "",
             ["Address"] = reservation.OriginAddress ?? "",
             ["Km"] = reservation.DistanceKm ?? "",
             ["Reservation"] = reservation.ReservationId ?? "",
-            ["Start"] = DateInputParser.Parse(reservation.ReservationStartTime).ToString("dd/MM/yyyy HH:mm"),
-            ["End"] = DateInputParser.Parse(reservation.ReservationEndTime).ToString("dd/MM/yyyy HH:mm"),
+            ["Start"] = ParseReservationDate(reservation.ReservationStartTime, "תאריך תחילת ההזמנה").ToString("dd/MM/yyyy HH:mm"),
+            ["End"] = ParseReservationDate(reservation.ReservationEndTime, "תאריך סיום ההזמנה").ToString("dd/MM/yyyy HH:mm"),
             ["Cost"] = reservation.ReservationCost.ToString(CultureInfo.InvariantCulture)
         };
 

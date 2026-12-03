@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using Reports.Resources;
 using Reports.Services.BetterwayApi;
@@ -52,7 +52,10 @@ public partial class CreateDriverPage : Page
     private async void Submit_Click(object sender, RoutedEventArgs e)
     {
         if (_isFetching) return;
-        if (!FocusHelper.ValidateAndFocus(this, View, DriverFormViewModel.UrlStep)) return;
+        // The search button on the driver step re-fetches the case already loaded, even if the
+        // link field has since changed or emptied; from step 1 the link field is used and checked.
+        var refetchLoadedCase = View.CurrentStep == DriverFormViewModel.DriverStep && View.FetchedUrl.Length > 0;
+        if (!refetchLoadedCase && !FocusHelper.ValidateAndFocus(this, View, DriverFormViewModel.UrlStep)) return;
 
         _isFetching = true;
         try
@@ -60,7 +63,7 @@ public partial class CreateDriverPage : Page
             using var scope = Loading.BeginScope(UiText.FetchingDriver, UiText.MayTakeSeconds, cancelable: true);
             var ct = scope.Token;
 
-            var request = View.ToDraftRequest();
+            var request = refetchLoadedCase ? View.ToDraftRequest(View.FetchedUrl) : View.ToDraftRequest();
             // Only the search button on the driver step re-fetches by a typed ID; a fresh fetch from
             // step 1 must not reuse the previous run's ID.
             var manualDriverId = View.CurrentStep == DriverFormViewModel.DriverStep ? View.DriverId.Trim() : "";
@@ -70,6 +73,7 @@ public partial class CreateDriverPage : Page
             View.ClearFields(keepUrl: true);
             View.FillFromReservation(reservation);
             View.FillFromDraft(draft);
+            View.RememberFetch(request.Url, _brandResolver.ServiceTypeFromUrl(request.Url));
 
             if (manualDriverId.Length > 0)
             {
@@ -116,7 +120,7 @@ public partial class CreateDriverPage : Page
         {
             using var scope = Loading.BeginScope(UiText.CreatingDriver, UiText.MayTakeSeconds);
 
-            var brand = _brandResolver.ServiceTypeFromUrl(View.Url);
+            var brand = View.BrandForSubmit(() => _brandResolver.ServiceTypeFromUrl(View.Url));
             var result = await _driverSubmissionService.SubmitAsync(View.ToSubmission(brand), View.ToReservation(brand));
 
             DriverResultMessages.Report(_notifications, result, UiText.DriverCreated);

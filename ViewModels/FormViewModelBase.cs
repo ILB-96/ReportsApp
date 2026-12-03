@@ -59,6 +59,67 @@ public abstract partial class FormViewModelBase : INotifyPropertyChanged, INotif
 
     public void GoToStep(int step) => CurrentStep = Math.Clamp(step, 0, StepCount - 1);
 
+    // ---- The case the data was fetched from ----
+    // Later steps must use the link the data actually came from, not whatever the link field
+    // holds now: the user may switch tabs, or the dropdown may lose the link when the Chrome tab closes.
+
+    private string _fetchedUrl = string.Empty;
+    private string _fetchedBrand = string.Empty;
+
+    public string FetchedUrl => _fetchedUrl;
+    public string FetchedBrand => _fetchedBrand;
+
+    /// <summary>"נתונים מקייס: אוטותל · 1a2b3c4d" — shown on the steps after the fetch.</summary>
+    public string FetchedCaseText =>
+        _fetchedUrl.Length == 0 ? string.Empty : $"נתונים מקייס: {BrandDisplayName(_fetchedBrand)} · {ShortCaseId(_fetchedUrl)}";
+
+    public Visibility FetchedCaseVisibility => _fetchedUrl.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+    public void RememberFetch(string url, string brand)
+    {
+        _fetchedUrl = url?.Trim() ?? string.Empty;
+        _fetchedBrand = brand ?? string.Empty;
+        OnFetchChanged();
+    }
+
+    public void ForgetFetch()
+    {
+        _fetchedUrl = _fetchedBrand = string.Empty;
+        OnFetchChanged();
+    }
+
+    /// <summary>The fetched brand, or — if nothing was fetched yet — <paramref name="fallback"/>().</summary>
+    public string BrandForSubmit(Func<string> fallback) =>
+        _fetchedBrand.Length > 0 ? _fetchedBrand : fallback();
+
+    /// <summary>The fetched link, or the link field if nothing was fetched yet.</summary>
+    public string UrlForSubmit(string currentUrl) =>
+        _fetchedUrl.Length > 0 ? _fetchedUrl : currentUrl?.Trim() ?? string.Empty;
+
+    private void OnFetchChanged()
+    {
+        OnPropertyChanged(nameof(FetchedUrl));
+        OnPropertyChanged(nameof(FetchedBrand));
+        OnPropertyChanged(nameof(FetchedCaseText));
+        OnPropertyChanged(nameof(FetchedCaseVisibility));
+    }
+
+    private static string BrandDisplayName(string brand) => brand.ToLowerInvariant() switch
+    {
+        "autotel" => "אוטותל",
+        "goto" => "גוטו",
+        "lease" => "ליסינג",
+        "colmobil" => "כלמוביל",
+        "" => "מותג לא מזוהה",
+        _ => brand,
+    };
+
+    private static string ShortCaseId(string url)
+    {
+        var match = Regex.Match(url, @"[?&]id=%?7?B?([0-9a-fA-F-]{8})", RegexOptions.IgnoreCase);
+        return match.Success ? match.Groups[1].Value : url.Length > 40 ? "…" + url[^37..] : url;
+    }
+
     // ---- Validation ----
 
     public bool HasErrors => _errors.Count > 0;

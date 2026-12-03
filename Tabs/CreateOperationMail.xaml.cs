@@ -64,6 +64,7 @@ public sealed class OperationMailView : FormViewModelBase
         Url = ReportDate = CarLicense = ReportNumber = AccountFullName =
             ReportAddress = ReportCity = ReportPrice = ReportReason = string.Empty;
         ClearErrors();
+        ForgetFetch();
     }
 }
 
@@ -118,6 +119,7 @@ public partial class CreateOperationMail
 
             var (_, _, _, partial) = CrmParsers.ParseIncident(incident, brand);
             View.Fill(partial);
+            View.RememberFetch(url, brand);
             GoTo(1);
         }
         catch (Exception ex)
@@ -136,7 +138,7 @@ public partial class CreateOperationMail
             {
                 // Let the overlay render; Outlook interop stays on the UI thread.
                 await Dispatcher.Yield(DispatcherPriority.Background);
-                var brand = _brandResolver.ServiceTypeFromUrl(View.Url);
+                var brand = View.BrandForSubmit(() => _brandResolver.ServiceTypeFromUrl(View.Url));
                 _emailComposer.OpenDraft(_draftBuilder.Build(View.ToModel(brand)));
             }
 

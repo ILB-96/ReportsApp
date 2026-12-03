@@ -50,10 +50,12 @@ public partial class CreateDeposition : Page
             using var scope = Loading.BeginScope(UiText.FetchingDriver, UiText.MayTakeSeconds, cancelable: true);
             var ct = scope.Token;
 
-            var (draft, reservation) = await _lookup.LoadDraftAsync(View.ToDraftRequest(), ct);
+            var request = View.ToDraftRequest();
+            var (draft, reservation) = await _lookup.LoadDraftAsync(request, ct);
             View.ClearFields(keepUrl: true);
             View.FillFromReservation(reservation);
             View.FillFromDraft(draft);
+            View.RememberFetch(request.Url, _brandResolver.ServiceTypeFromUrl(request.Url));
 
             var hit = await _lookup.FindExistingDriverAsync(draft.Phone, ct);
             if (hit is not null) View.FillFromDriver(hit.Driver);
@@ -86,7 +88,7 @@ public partial class CreateDeposition : Page
         {
             using var scope = Loading.BeginScope(UiText.CreatingDeposition, UiText.MayTakeSeconds);
 
-            var brand = _brandResolver.ServiceTypeFromUrl(View.Url);
+            var brand = View.BrandForSubmit(() => _brandResolver.ServiceTypeFromUrl(View.Url));
             var pdfPath = await _depositionSubmissionService.SubmitAsync(View.ToDeposition(brand));
 
             View.ClearFields();

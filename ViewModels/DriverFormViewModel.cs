@@ -166,6 +166,8 @@ public abstract class DriverFormViewModel : FormViewModelBase
 
     public CreateDriverRequest ToDraftRequest() => new() { Url = Url.Trim() };
 
+    public CreateDriverRequest ToDraftRequest(string url) => new() { Url = url.Trim() };
+
     public DriverSubmission ToSubmission(string brand) => new()
     {
         Brand = brand,
@@ -219,5 +221,6 @@ public abstract class DriverFormViewModel : FormViewModelBase
                         string.Empty;
 
         ClearErrors();
+        ForgetFetch();
     }
 }

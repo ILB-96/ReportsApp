@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using Reports.Services.Crm;
 using Reports.Services.Templates;
 using Reports.Utilities;
@@ -31,18 +31,18 @@ public sealed class DepositionGenerator(
         var fields = new Dictionary<string, string>
         {
             ["Date"]                 = DateTime.Now.ToString("dd/MM/yyyy"),
-            ["Municipality"]         = data.Municipality,
-            ["ReportNumber"]         = data.ReportNumber,
-            ["ReportDate"]           = data.ReportDate,
-            ["CompanyName"]          = data.CompanyName,
-            ["CompanyId"]            = data.CompanyId,
-            ["ReservationNumber"]    = data.ReservationNumber,
-            ["ReservationStartDate"] = data.ReservationStartDate,
-            ["ReservationEndDate"]   = data.ReservationEndDate,
-            ["CarLicense"]           = data.CarLicense,
-            ["AccountFullName"]      = data.AccountFullName,
-            ["DriverId"]             = data.DriverId,
-            ["Address"]              = data.Address
+            ["Municipality"]         = data.Municipality ?? string.Empty,
+            ["ReportNumber"]         = data.ReportNumber ?? string.Empty,
+            ["ReportDate"]           = data.ReportDate ?? string.Empty,
+            ["CompanyName"]          = data.CompanyName ?? string.Empty,
+            ["CompanyId"]            = data.CompanyId ?? string.Empty,
+            ["ReservationNumber"]    = data.ReservationNumber ?? string.Empty,
+            ["ReservationStartDate"] = data.ReservationStartDate ?? string.Empty,
+            ["ReservationEndDate"]   = data.ReservationEndDate ?? string.Empty,
+            ["CarLicense"]           = data.CarLicense ?? string.Empty,
+            ["AccountFullName"]      = data.AccountFullName ?? string.Empty,
+            ["DriverId"]             = data.DriverId ?? string.Empty,
+            ["Address"]              = data.Address ?? string.Empty
         };
 
         var safeName = FileNameUtils.SanitizeFileName(data.AccountFullName ?? "Unnamed");

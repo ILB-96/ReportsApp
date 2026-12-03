@@ -44,8 +44,10 @@ namespace Reports.Tabs.CreateAgreement
             {
                 using (Loading.BeginScope(UiText.FetchingAgreement, UiText.MayTakeSeconds))
                 {
-                    var draft = await _agreementDraftService.LoadDraftAsync(View.ToDraftRequest());
+                    var request = View.ToDraftRequest();
+                    var draft = await _agreementDraftService.LoadDraftAsync(request);
                     View.FillFromDraft(draft);
+                    View.RememberFetch(request.Url, _brandResolver.ServiceTypeFromUrl(request.Url));
                 }
                 GoTo(1);
             }
@@ -64,7 +66,7 @@ namespace Reports.Tabs.CreateAgreement
                 string path;
                 using (Loading.BeginScope(UiText.CreatingAgreement, UiText.MayTakeSeconds))
                 {
-                    var brand = _brandResolver.ServiceTypeFromUrl(View.Url);
+                    var brand = View.BrandForSubmit(() => _brandResolver.ServiceTypeFromUrl(View.Url));
                     path = await _agreementSubmissionService.SubmitAsync(View.ToSubmission(brand));
                 }
 

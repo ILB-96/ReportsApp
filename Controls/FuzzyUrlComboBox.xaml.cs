@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Reports.Controls;
 
@@ -40,6 +41,7 @@ public partial class FuzzyUrlComboBox : UserControl
         Combo.PreviewTextInput += (_, _) => _userEdit = true;
         DataObject.AddPastingHandler(Combo, (_, _) => _userEdit = true);
         Combo.DropDownClosed += (_, _) => ClearFilter();
+        Combo.SelectionChanged += Combo_SelectionChanged;
     }
 
     public IEnumerable? ItemsSource
@@ -98,6 +100,34 @@ public partial class FuzzyUrlComboBox : UserControl
 
         var hasMatches = !_view.IsEmpty;
         if (Combo.IsDropDownOpen != hasMatches) Combo.IsDropDownOpen = hasMatches;
+    }
+
+    /// <summary>
+    /// WPF empties an editable ComboBox when its selected item is removed from the list — here that
+    /// happens whenever the Chrome tab of the picked link closes or navigates away. The link the user
+    /// chose is still what they want, so put it back.
+    /// </summary>
+    private void Combo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Combo.SelectedItem is not null || e.RemovedItems.Count == 0) return;
+
+        var lost = e.RemovedItems[0]?.ToString();
+        // Still in the list → the user changed the text themselves; leave it alone.
+        if (string.IsNullOrEmpty(lost) || SourceContains(lost)) return;
+
+        // The ComboBox clears its text right after this event, so restore it afterwards.
+        Dispatcher.BeginInvoke(DispatcherPriority.DataBind, () =>
+        {
+            if (string.IsNullOrEmpty(Combo.Text)) Combo.Text = lost;
+        });
+    }
+
+    private bool SourceContains(string value)
+    {
+        if (ItemsSource is null) return false;
+        foreach (var item in ItemsSource)
+            if (string.Equals(item?.ToString(), value, StringComparison.Ordinal)) return true;
+        return false;
     }
 
     private void ClearFilter()

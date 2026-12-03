@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using Reports.Services.Crm;
 
 namespace Reports.Services.Agreement;
@@ -17,6 +17,9 @@ public sealed class AgreementSubmissionService(IAgreementGenerator agreementGene
         var downloadsPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             "Downloads");
+
+        if (string.IsNullOrWhiteSpace(submission.Brand))
+            throw new Reports.Services.UI.UserFacingException("לא זוהה המותג (אוטותל / גוטו) — אי אפשר לבחור תבנית הסכם.");
 
         return agreementGenerator.GenerateAsync(
             submission.FullName,

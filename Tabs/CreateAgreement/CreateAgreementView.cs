@@ -40,5 +40,6 @@ public sealed class CreateAgreementView : FormViewModelBase
     {
         Url = FullName = CreatedOn = string.Empty;
         ClearErrors();
+        ForgetFetch();
     }
 }

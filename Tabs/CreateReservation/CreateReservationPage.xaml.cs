@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using Reports.Resources;
 using Reports.Services.ChromeSync;
@@ -49,10 +49,12 @@ public partial class CreateReservationPage : Page
             using var scope = Loading.BeginScope(UiText.FetchingDriver, UiText.MayTakeSeconds, cancelable: true);
             var ct = scope.Token;
 
-            var (draft, reservation) = await _lookup.LoadDraftAsync(View.ToDraftRequest(), ct);
+            var request = View.ToDraftRequest();
+            var (draft, reservation) = await _lookup.LoadDraftAsync(request, ct);
             View.ClearFields(keepUrl: true);
             View.FillFromReservation(reservation);
             View.FillFromDraft(draft);
+            View.RememberFetch(request.Url, _brandResolver.ServiceTypeFromUrl(request.Url));
 
             var hit = await _lookup.FindExistingDriverAsync(draft.Phone, ct);
             if (hit is not null) View.FillFromDriver(hit.Driver);
@@ -74,7 +76,7 @@ public partial class CreateReservationPage : Page
         {
             using var scope = Loading.BeginScope(UiText.CreatingDriver, UiText.MayTakeSeconds);
 
-            var brand = _brandResolver.ServiceTypeFromUrl(View.Url);
+            var brand = View.BrandForSubmit(() => _brandResolver.ServiceTypeFromUrl(View.Url));
             var result = await _driverSubmissionService.SubmitAsync(
                 View.ToSubmission(brand), View.ToReservation(brand), createDriver: false);
 

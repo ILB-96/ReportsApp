@@ -1,4 +1,4 @@
-﻿using Reports.Services.Crm;
+using Reports.Services.Crm;
 using Reports.Services.Drivers;
 using Reports.Tabs.CreateAgreement;
 
@@ -38,7 +38,7 @@ public sealed class AgreementDraftService(
         var contactId = await crm.ExtractCrmContactId(request.Url);
 
         if (string.IsNullOrWhiteSpace(accountId) && string.IsNullOrWhiteSpace(contactId))
-            return null;
+            throw new UserFacingException("לקייס אין לקוח או איש קשר משויך ב-CRM — אי אפשר ליצור הסכם.");
 
         var account = string.IsNullOrWhiteSpace(contactId)
             ? await crm.GetAccountAsync(accountId)
