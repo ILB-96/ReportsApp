@@ -4,6 +4,7 @@ using System.Windows;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
+using Reports.Resources;
 using Reports.Services.Agreement;
 using Reports.Services.BetterwayApi;
 using Reports.Services.Files;
@@ -31,6 +32,11 @@ public sealed class DriverSubmissionService(
 {
     public async Task<DriverSubmissionResult> SubmitAsync(DriverSubmission submission, ReservationReceipt reservation,bool createDriver = true, CancellationToken ct = default)
     {
+        // Decide which contract pages go to Betterway first: if we have to ask and the user cancels,
+        // nothing has been sent to Betterway yet.
+        var contractPath = submission.ContractLink.Replace("\"", "");
+        var contractPages = await ChooseContractPagesAsync(contractPath, ct);
+
         var profile = BetterwayProfileResolver.Resolve(submission.ServiceType);
         
         var dtReservationEndTime = DateInputParser.Parse(reservation.ReservationEndTime ?? "");
@@ -87,21 +93,34 @@ public sealed class DriverSubmissionService(
         await fileDownloader.ImageToPdfAsync(submission.CustomerLink.Replace("\"", ""), Path.Combine(accountFolder, "customer.pdf"),
             deleteOriginal: true, ct);
         await fileDownloader.MoveIfExistsAsync(submission.CustomerLink.Replace("\"", ""), accountFolder, ct);
+        // What actually went into contract.pdf, in order — reported to the user.
+        var mergedParts = new List<string>();
+        void AddPart(string? path, string label)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            pdfsToMerge.Add(path);
+            mergedParts.Add(label);
+        }
+
         if (!String.IsNullOrWhiteSpace(reservation.ReservationId))
         {
             var reservationReceipt = await GenerateReservationAsync(reservation, accountFolder, ct);
-            pdfsToMerge.Add(reservationReceipt);
+            AddPart(reservationReceipt, "קבלת הזמנה");
         }
-        var contract = await fileDownloader.ExtractPdfPagesAsync(submission.ContractLink.Replace("\"", ""), accountFolder, pageCount: 20,
-            deleteOriginal: true, ct);
+        var contract = contractPages is not null
+            ? await fileDownloader.ExtractPdfPagesAsync(contractPath, accountFolder, contractPages.Pages, deleteOriginal: true, ct)
+            : await fileDownloader.ExtractPdfPagesAsync(contractPath, accountFolder, pageCount: 20, deleteOriginal: true, ct);
         if (String.IsNullOrWhiteSpace(contract))
         {
             contract = await fileDownloader.ImageToPdfAsync(submission.ContractLink.Replace("\"", ""), Path.Combine(accountFolder, "contract.pdf"),deleteOriginal: true, ct);
         }
-        AddIfProduced(pdfsToMerge, contract);
-        
-        AddIfProduced(pdfsToMerge, await ConvertOrMoveAsync(submission.PickupLink, "pickup.pdf", accountFolder, ct));
-        AddIfProduced(pdfsToMerge, await ConvertOrMoveAsync(submission.ReturnLink, "return.pdf", accountFolder, ct));
+        // Only claim the chosen pages when the cut contract really was produced.
+        var contractCut = contractPages is not null && !string.IsNullOrWhiteSpace(contract);
+        AddPart(contract, contractCut ? $"חוזה ({contractPages!.PagesText})" : "חוזה");
+        var contractMissing = !string.IsNullOrWhiteSpace(contractPath) && string.IsNullOrWhiteSpace(contract);
+
+        AddPart(await ConvertOrMoveAsync(submission.PickupLink, "pickup.pdf", accountFolder, ct), "טופס מסירה");
+        AddPart(await ConvertOrMoveAsync(submission.ReturnLink, "return.pdf", accountFolder, ct), "טופס החזרה");
         
         
         var shouldGenerateAgreement =
@@ -111,7 +130,7 @@ public sealed class DriverSubmissionService(
         if (shouldGenerateAgreement)
         {
             var agreement = await agreementGenerator.GenerateAsync(submission.AccountFullName, submission.CreatedOn, submission.Brand, accountFolder, ct);
-            pdfsToMerge.Add(agreement);
+            AddPart(agreement, "הסכם");
         }
 
         await fileDownloader.MergePdfsAsync(pdfsToMerge, Path.Combine(accountFolder, "contract.pdf"), deleteSources: true, ct);
@@ -125,8 +144,68 @@ public sealed class DriverSubmissionService(
             ResponseBody = result,
             DriversFileName = driverPaths.DriversFile(submission.ServiceType),
             AccountFolder = accountFolder,
-            AgreementGenerated = shouldGenerateAgreement
+            AgreementGenerated = shouldGenerateAgreement,
+            ContractPages = contractCut ? contractPages!.PagesText : string.Empty,
+            ContractAppendixFound = contractCut && contractPages!.AppendixFound,
+            ContractMissing = contractMissing,
+            MergedParts = mergedParts,
         };
+    }
+
+    /// <summary>
+    /// Page 1 + Appendix A of the customer contract. When Appendix A can't be found, opens the contract
+    /// and asks the user which pages to use. Returns null when there is no contract PDF (nothing to choose).
+    /// Throws <see cref="OperationCanceledException"/> if the user cancels.
+    /// </summary>
+    private async Task<ContractPageSelection?> ChooseContractPagesAsync(string contractPath, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(contractPath) || !File.Exists(contractPath) ||
+            !string.Equals(Path.GetExtension(contractPath), ".pdf", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        ContractPageSelection selection;
+        try
+        {
+            selection = await Task.Run(() => ContractPageSelector.Select(contractPath), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Error(ex, $"Contract page detection failed: {contractPath}");
+            selection = new ContractPageSelection(new[] { 1 }, false, 0, 0, CountPages(contractPath), ex.Message);
+        }
+
+        AppLog.Info($"Contract pages for '{Path.GetFileName(contractPath)}': [{selection.PagesText}] — {selection.Reason}");
+        if (selection.AppendixFound) return selection;
+
+        // Let the user see the contract while answering.
+        try { NotificationAction.OpenFile(contractPath).Invoke(); }
+        catch (Exception ex) { AppLog.Error(ex, "Opening contract for manual page choice"); }
+
+        var pageCount = selection.PageCount;
+        var answer = await notifications.PromptAsync(
+            UiText.ContractAppendixNotFoundTitle,
+            UiText.ContractAppendixNotFound(Path.GetFileName(contractPath), pageCount),
+            "1, ",
+            text => PageRangeFormatter.TryParse(text, pageCount) is not null,
+            UiText.UseThesePages);
+
+        var pages = answer is null ? null : PageRangeFormatter.TryParse(answer, pageCount);
+        if (pages is null) throw new OperationCanceledException();
+
+        return selection with { Pages = pages, AppendixFound = false, Reason = "chosen by user" };
+    }
+
+    private static int CountPages(string pdfPath)
+    {
+        try
+        {
+            using var doc = PdfSharpCore.Pdf.IO.PdfReader.Open(pdfPath, PdfSharpCore.Pdf.IO.PdfDocumentOpenMode.Import);
+            return doc.PageCount;
+        }
+        catch
+        {
+            return 1;
+        }
     }
     private static DateTime ParseReservationDate(string? value, string fieldName)
     {
@@ -252,11 +331,6 @@ public sealed class DriverSubmissionService(
         
     }
     
-    private static void AddIfProduced(List<string> pdfs, string? path)
-    {
-        if (!string.IsNullOrWhiteSpace(path))
-            pdfs.Add(path);
-    }
     private static string Clean(string? link) => (link ?? string.Empty).Replace("\"", "");
     private async Task<string?> ConvertOrMoveAsync(string? link, string pdfName, string accountFolder, CancellationToken ct)
     {

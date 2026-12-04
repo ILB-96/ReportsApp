@@ -64,6 +64,14 @@ public partial class FuzzyUrlComboBox : UserControl
 
     public new bool Focus() => Combo.Focus();
 
+    /// <summary>Focuses the box and opens the full (unfiltered) list.</summary>
+    public void OpenList()
+    {
+        Combo.Focus();
+        ClearFilter();
+        Combo.IsDropDownOpen = true;
+    }
+
     private static void OnItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var self = (FuzzyUrlComboBox)d;

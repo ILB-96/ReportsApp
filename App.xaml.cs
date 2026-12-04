@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using Reports.Configuration;
 using Reports.Tabs.CreateDriver;
 using Microsoft.Extensions.Configuration;
@@ -161,6 +161,12 @@ public partial class App : Application
                     c.BaseAddress = new Uri("https://api.betterway.co.il/");
                     c.DefaultRequestHeaders.Add("Origin", "https://app.betterway.co.il");
                     c.DefaultRequestHeaders.Add("Referer", "https://app.betterway.co.il/");
+                });
+                services.AddHttpClient<Reports.Services.Registry.ICompanyRegistryLookup, Reports.Services.Registry.CompanyRegistryLookup>(c =>
+                {
+                    c.BaseAddress = new Uri("https://data.gov.il/");
+                    c.Timeout = TimeSpan.FromSeconds(10);
+                    c.DefaultRequestHeaders.UserAgent.ParseAdd("FinesDesk/1.0");
                 });
                 services.AddHttpClient<IBetterwayVehicleSearch, BetterwayVehicleSearch>(c =>
                 {

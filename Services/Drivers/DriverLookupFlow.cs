@@ -1,6 +1,8 @@
 using Reports.Resources;
 using Reports.Services.BetterwayApi;
+using Reports.Services.Registry;
 using Reports.Services.UI;
+using Reports.ViewModels;
 
 namespace Reports.Services.Drivers;
 
@@ -11,8 +13,42 @@ namespace Reports.Services.Drivers;
 public sealed class DriverLookupFlow(
     IDriverDraftService draftService,
     IBetterwayDriverSearch driverSearch,
+    ICompanyRegistryLookup companyRegistry,
     INotificationService notifications)
 {
+    /// <summary>
+    /// For a company (ח.פ.) whose address is incomplete, fills the empty address fields from the
+    /// Companies Registrar. Never blocks: a failed lookup only shows a short notice.
+    /// </summary>
+    public async Task FillCompanyAddressAsync(DriverFormViewModel view, CancellationToken ct = default)
+    {
+        if (!companyRegistry.IsCompanyNumber(view.DriverId)) return;
+        if (!string.IsNullOrWhiteSpace(view.Address) && !string.IsNullOrWhiteSpace(view.House) &&
+            !string.IsNullOrWhiteSpace(view.City) && !string.IsNullOrWhiteSpace(view.PostalCode)) return;
+
+        try
+        {
+            var found = await companyRegistry.FindAsync(view.DriverId, ct);
+            if (found is null)
+            {
+                notifications.Info(UiText.CompanyNotInRegistry);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(view.Address)) view.Address = found.Street;
+            if (string.IsNullOrWhiteSpace(view.House)) view.House = found.HouseNumber;
+            if (string.IsNullOrWhiteSpace(view.City)) view.City = found.City;
+            if (string.IsNullOrWhiteSpace(view.PostalCode)) view.PostalCode = found.PostalCode;
+
+            notifications.Info(UiText.CompanyAddressFilled($"{found.Street} {found.HouseNumber}, {found.City}"));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Error(ex, "Company registry lookup");
+            notifications.Info(UiText.CompanyLookupFailed);
+        }
+    }
+
     public Task<(CreateDriverDraft Draft, Reservation.ReservationReceipt? Reservation)> LoadDraftAsync(
         CreateDriverRequest request, CancellationToken ct = default) =>
         draftService.LoadDraftAsync(request, ct);

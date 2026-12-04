@@ -5,6 +5,7 @@
       xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
       xmlns:controls="clr-namespace:Reports.Controls"
+      xmlns:behaviors="clr-namespace:Reports.Behaviors"
       FlowDirection="RightToLeft"
       d:DesignHeight="900"
       d:DesignWidth="700"
@@ -117,7 +118,7 @@
                 <TextBlock Grid.Row="15" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="קישור חוזה"/></TextBlock>
                 <ui:TextBox Grid.Row="15" Grid.Column="1" Text="{Binding View.ContractLink, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Left"/>
                 <TextBlock Grid.Row="15" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="קישור לקוח"/></TextBlock>
-                <ui:TextBox Grid.Row="15" Grid.Column="4" Text="{Binding View.CustomerLink, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Left"/>
+                <DockPanel Grid.Row="15" Grid.Column="4"><ui:Button DockPanel.Dock="Left" Margin="6,6,0,0" Padding="8,4" Click="PasteCustomerImage_Click" ToolTip="הדבק צילום מסך (Win+Shift+S) — נשמר כקובץ בהורדות" Icon="{ui:SymbolIcon ClipboardPaste20}"/><ui:TextBox x:Name="CustomerLinkBox" Text="{Binding View.CustomerLink, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Left" PlaceholderText="נתיב קובץ, או Ctrl+V לצילום מסך" behaviors:ImagePaste.FilePrefix="customer-doc"/></DockPanel>
                 <TextBlock Grid.Row="16" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="קישור מסירה"/></TextBlock>
                 <ui:TextBox Grid.Row="16" Grid.Column="1" Text="{Binding View.PickupLink, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Left"/>
                 <TextBlock Grid.Row="16" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="קישור החזרה"/></TextBlock>

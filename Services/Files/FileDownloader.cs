@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Net.Http;
 using PdfSharpCore.Pdf;
 using PdfSharpCore.Pdf.IO;
@@ -170,10 +170,25 @@ public static class FileDownloader
         return destinationPath;
     }
 
-    public static async Task<string?> ExtractPdfPagesAsync(
+    public static Task<string?> ExtractPdfPagesAsync(
         string? sourceFilePath,
         string destinationFolderPath,
         int pageCount,
+        bool deleteOriginal = false,
+        CancellationToken ct = default)
+    {
+        if (pageCount < 1)
+            throw new ArgumentOutOfRangeException(nameof(pageCount), "Page count must be at least 1.");
+        return ExtractPdfPagesAsync(sourceFilePath, destinationFolderPath,
+            Enumerable.Range(1, pageCount).ToList(), deleteOriginal, ct);
+    }
+
+    /// <summary>Copies the given 1-based pages (in that order) into a new PDF in the destination folder.
+    /// Pages beyond the end of the document are skipped.</summary>
+    public static async Task<string?> ExtractPdfPagesAsync(
+        string? sourceFilePath,
+        string destinationFolderPath,
+        IReadOnlyList<int> pages,
         bool deleteOriginal = false,
         CancellationToken ct = default)
     {
@@ -195,8 +210,8 @@ public static class FileDownloader
         if (!string.Equals(Path.GetExtension(sourceFilePath), ".pdf", StringComparison.OrdinalIgnoreCase))
             return null;
 
-        if (pageCount < 1)
-            throw new ArgumentOutOfRangeException(nameof(pageCount), "Page count must be at least 1.");
+        if (pages.Count == 0)
+            throw new ArgumentException("At least one page is required.", nameof(pages));
 
         Directory.CreateDirectory(destinationFolderPath);
 
@@ -204,7 +219,6 @@ public static class FileDownloader
         var destinationPath = Path.Combine(destinationFolderPath, fileName);
         destinationPath = GetUniqueFilePath(destinationPath);
 
-        Console.WriteLine($"Extracting first {pageCount} page(s) from '{sourceFilePath}' to '{destinationPath}'");
 
         await Task.Run(() =>
         {
@@ -213,11 +227,10 @@ public static class FileDownloader
             using var source = PdfReader.Open(sourceFilePath, PdfDocumentOpenMode.Import);
             using var output = new PdfDocument();
 
-            var pagesToCopy = Math.Min(pageCount, source.PageCount);
-            for (var i = 0; i < pagesToCopy; i++)
+            foreach (var pageNumber in pages.Where(p => p >= 1 && p <= source.PageCount))
             {
                 ct.ThrowIfCancellationRequested();
-                output.AddPage(source.Pages[i]);
+                output.AddPage(source.Pages[pageNumber - 1]);
             }
 
             output.Save(destinationPath);

@@ -72,9 +72,8 @@ public static class UiText
     public const string TemplateMissing = "תבנית המסמך לא נמצאה בהתקנה. פנה לתמיכה.";
     public static string CloseFileAndRetry(string fileName) => $"הקובץ \"{fileName}\" פתוח. סגור אותו ונסה שוב.";
 
-    public const string ReasonNotMatched =
-        "לא זוהתה סיבת דוח. בחר סיבה מהרשימה או אשר שליחה ללא סיבה.";
-    public const string ReasonNotMatchedTitle = "סיבת הדוח לא זוהתה";
+    public const string ReasonNotMatchedTitle = "סיבת הדוח לא זוהתה — בחר את הסיבה המתאימה";
+    public const string SearchFullReasonList = "חיפוש ברשימה המלאה…";
     public const string SendWithoutReason = "שלח ללא סיבה";
     public const string UnknownServiceType =
         "סוג השירות לא מוכר, ולכן שם החברה וח.פ. יישארו ריקים בתצהיר. להמשיך?";
@@ -83,5 +82,27 @@ public static class UiText
     public static string CopiedToClipboard(string what) => $"{what} הועתקה ללוח. אפשר להדביק.";
     public const string CopyFailed = "ההעתקה ללוח נכשלה.";
     public const string CaseUrlRequired = "יש להזין קישור לקייס ב-CRM כדי להשתמש בכפתור זה.";
+    // ---- Contract pages for Betterway ----
+    public const string ContractAppendixNotFoundTitle = "לא נמצא נספח א' בחוזה";
+    public static string ContractAppendixNotFound(string fileName, int pageCount) =>
+        $"לא הצלחתי למצוא את נספח א' בחוזה \"{fileName}\" ({pageCount} עמודים). החוזה נפתח לעיונך.{Environment.NewLine}" +
+        "הזן את העמודים לשליחה ל-Betterway, למשל: 1, 15-16";
+    public const string UseThesePages = "השתמש בעמודים";
+
+    // ---- Company registry ----
+    public static string CompanyAddressFilled(string address) => $"הכתובת מולאה מרשם החברות: {address}.";
+    public const string CompanyNotInRegistry = "החברה לא נמצאה ברשם החברות — יש להשלים כתובת ידנית.";
+    public const string CompanyLookupFailed = "לא ניתן היה לבדוק ברשם החברות כרגע — יש להשלים כתובת ידנית.";
+
+    // ---- Pasted images ----
+    public const string NoImageOnClipboard = "אין תמונה בלוח. צלם עם Win+Shift+S ונסה שוב.";
+    public static string ImageSaved(string fileName) => $"צילום המסך נשמר בהורדות: {fileName}";
+    public const string ImageSaveFailed = "שמירת צילום המסך נכשלה.";
+    public static string MergedParts(string parts) => $"ב-contract.pdf: {parts}.";
+    public const string ContractNotMerged =
+        "שים לב: החוזה לא צורף ל-contract.pdf — הוסף אותו ידנית מתיקיית הלקוח.";
+    public static string ContractPagesUsed(string pages, bool appendixFound) =>
+        appendixFound ? $"מהחוזה נלקחו עמודים {pages} (עמוד ראשון + נספח א')." : $"מהחוזה נלקחו העמודים שבחרת: {pages}.";
+
     public const string InvalidPrice = "סכום הדוח בקייס לא תקין.";
 }

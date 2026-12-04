@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Text.RegularExpressions;
@@ -47,6 +47,13 @@ public interface INotificationService
 
     /// <summary>Returns the selected index, or null if the user cancelled.</summary>
     Task<int?> PickAsync(string title, IReadOnlyList<string> items, string primaryText = UiText.Choose);
+
+    /// <summary>
+    /// Asks for one line of text. OK stays disabled while <paramref name="isValid"/> rejects the input.
+    /// Returns the text, or null if the user cancelled.
+    /// </summary>
+    Task<string?> PromptAsync(string title, string message, string initialText = "",
+        Func<string, bool>? isValid = null, string primaryText = UiText.Ok);
 }
 
 public sealed partial class NotificationService : INotificationService
@@ -101,6 +108,47 @@ public sealed partial class NotificationService : INotificationService
 
     public Task<int?> PickAsync(string title, IReadOnlyList<string> items, string primaryText = UiText.Choose) =>
         OnUiAsync(() => PickCoreAsync(title, items, primaryText));
+
+    public Task<string?> PromptAsync(string title, string message, string initialText = "",
+        Func<string, bool>? isValid = null, string primaryText = UiText.Ok) =>
+        OnUiAsync(() => PromptCoreAsync(title, message, initialText, isValid, primaryText));
+
+    private async Task<string?> PromptCoreAsync(string title, string message, string initialText,
+        Func<string, bool>? isValid, string primaryText)
+    {
+        var input = new System.Windows.Controls.TextBox
+        {
+            Text = initialText,
+            Margin = new Thickness(0, 10, 0, 0),
+            FlowDirection = FlowDirection.LeftToRight,
+            MinWidth = 260,
+        };
+
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = new StackPanel
+            {
+                Children =
+                {
+                    new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 },
+                    input,
+                },
+            },
+            PrimaryButtonText = primaryText,
+            CloseButtonText = UiText.Cancel,
+            FlowDirection = FlowDirection.RightToLeft,
+            DefaultButton = ContentDialogButton.Primary,
+        };
+
+        void Revalidate() => dialog.IsPrimaryButtonEnabled = isValid?.Invoke(input.Text) ?? true;
+        input.TextChanged += (_, _) => Revalidate();
+        input.Loaded += (_, _) => { input.Focus(); input.SelectAll(); };
+        Revalidate();
+
+        var result = await _dialogs.ShowAsync(dialog, CancellationToken.None);
+        return result == ContentDialogResult.Primary ? input.Text : null;
+    }
 
     private async Task<bool> ConfirmCoreAsync(string title, string message, string primaryText, string closeText)
     {

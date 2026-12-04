@@ -13,7 +13,20 @@ public static class DriverResultMessages
     {
         if (IsSuccess(result))
         {
-            notifications.Success(successText, NotificationAction.OpenFolder(result.AccountFolder));
+            var successMessage = successText;
+            if (!string.IsNullOrEmpty(result.ContractPages))
+                successMessage += " " + UiText.ContractPagesUsed(result.ContractPages, result.ContractAppendixFound);
+            if (result.MergedParts.Count > 0)
+                successMessage += " " + UiText.MergedParts(string.Join(", ", result.MergedParts));
+
+            if (result.ContractMissing)
+            {
+                // The driver was created, but the file the user sends on is incomplete — make that loud.
+                notifications.Warning($"{successMessage} {UiText.ContractNotMerged}");
+                return;
+            }
+
+            notifications.Success(successMessage, NotificationAction.OpenFolder(result.AccountFolder));
             return;
         }
 

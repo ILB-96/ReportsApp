@@ -22,6 +22,7 @@
       <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="9.0.0" />
       <PackageReference Include="Microsoft.Office.Interop.Excel" Version="16.0.18925.20022" />
       <PackageReference Include="Microsoft.Office.Interop.Outlook" Version="15.0.4797.1004" />
+      <PackageReference Include="PdfPig" Version="0.1.16" />
       <PackageReference Include="PdfSharpCore" Version="1.3.67" />
       <PackageReference Include="WPF-UI" Version="4.0.3" />
     </ItemGroup>

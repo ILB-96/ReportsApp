@@ -59,6 +59,7 @@ public partial class CreateReservationPage : Page
             var hit = await _lookup.FindExistingDriverAsync(draft.Phone, ct);
             if (hit is not null) View.FillFromDriver(hit.Driver);
 
+            await _lookup.FillCompanyAddressAsync(View, ct);
             ct.ThrowIfCancellationRequested();
             GoTo(DriverFormViewModel.DriverStep);
         }
@@ -107,6 +108,9 @@ public partial class CreateReservationPage : Page
 
         return FocusHelper.ValidateAndFocus(this, View, DriverFormViewModel.ReservationStep);
     }
+
+    private void PasteCustomerImage_Click(object sender, RoutedEventArgs e) =>
+        Reports.Behaviors.ImagePaste.PasteInto(CustomerLinkBox);
 
     private void ToInputPanel_Click(object sender, RoutedEventArgs e) => GoTo(DriverFormViewModel.UrlStep);
 

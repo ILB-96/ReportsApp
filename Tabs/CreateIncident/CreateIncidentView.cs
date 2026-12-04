@@ -140,6 +140,10 @@ public sealed class CreateIncidentView : FormViewModelBase
     public string? ResolveReportReasonId()
     {
         var dict = IsTelAviv ? TelAvivReportReasonByName : OthersReportReasonByName2;
+        // Picked from the list (or from the suggestions dialog): use it as is.
+        if (dict.TryGetValue(ReportReason?.Trim() ?? string.Empty, out var exactId) && exactId is not null)
+            return exactId;
+
         var typed = NormalizeReason(ReportReason);
         if (typed.Length == 0) return null;
 
@@ -159,6 +163,26 @@ public sealed class CreateIncidentView : FormViewModelBase
 
         ReportReason = best.Key;
         return bestId;
+    }
+
+    /// <summary>
+    /// The reasons closest to the typed/fetched reason, best first, one name per reason id —
+    /// offered when <see cref="ResolveReportReasonId"/> can't decide on its own.
+    /// </summary>
+    public IReadOnlyList<string> RankReasonCandidates(int count = 5)
+    {
+        var dict = IsTelAviv ? TelAvivReportReasonByName : OthersReportReasonByName2;
+        var typed = NormalizeReason(ReportReason);
+        if (typed.Length == 0) return [];
+
+        return dict
+            .Where(kv => kv.Key.Length > 0 && kv.Value is not null)
+            .Select(kv => (kv.Key, Id: kv.Value!, Score: Score(typed, NormalizeReason(kv.Key))))
+            .OrderByDescending(x => x.Score)
+            .DistinctBy(x => x.Id)
+            .Take(count)
+            .Select(x => x.Key)
+            .ToList();
     }
 
     private static string NormalizeReason(string? s)

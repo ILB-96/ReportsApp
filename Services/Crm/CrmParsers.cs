@@ -119,16 +119,29 @@ public static class CrmParsers
         var licenseLink = account.GetString("c2g_driverlicensefront") ?? string.Empty;
         var passportLink = account.GetString("gtg_passportlink") ?? string.Empty;
 
-        var contractLink = string.IsNullOrWhiteSpace(baseData.ReservationNumber) ? FileFinder.GetFullPath(["contract"]) :  FileFinder.GetFullPath(["screenshot"]);
-        var customerLink = FileFinder.GetFullPath(["customer", "driver", "licence", "רישיון"]);
-        var pickupLink = FileFinder.GetFullPath([$"{baseData.CarLicense} מסירה", $"{baseData.CarLicense} pickup"]);
-        var returnLink = FileFinder.GetFullPath(
-    [
-            $"{baseData.CarLicense} איסוף",
-            $"{baseData.CarLicense} return",
-            $"{baseData.CarLicense} delivery",
-            $"{baseData.CarLicense} החזרה"
-            ]);
+        // Each Downloads file is used for one role only, resolved in this order. The customer document
+        // must never be the contract ("customerContract - ….pdf" contains "customer").
+        var taken = new List<string>();
+        string Pick(string[] keywords, string[]? excludeWords = null)
+        {
+            var path = FileFinder.GetFullPath(keywords, excludeWords, taken);
+            if (path.Length > 0) taken.Add(path);
+            return path;
+        }
+
+        var contractLink = string.IsNullOrWhiteSpace(baseData.ReservationNumber) ? Pick(["contract"]) : Pick(["screenshot"]);
+
+        // Without a plate, "מסירה"/"החזרה" alone would match any car's forms.
+        var plate = baseData.CarLicense?.Trim() ?? string.Empty;
+        var pickupLink = plate.Length == 0 ? string.Empty : Pick([$"{plate} מסירה", $"{plate} pickup"]);
+        var returnLink = plate.Length == 0 ? string.Empty : Pick(
+        [
+            $"{plate} איסוף",
+            $"{plate} return",
+            $"{plate} delivery",
+            $"{plate} החזרה"
+        ]);
+        var customerLink = Pick(["customer", "driver", "licence", "רישיון"], excludeWords: ["contract", "inspection"]);
         return baseData with
         {
             AccountFullName = fullName,

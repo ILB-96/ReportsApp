@@ -92,6 +92,7 @@ public partial class CreateDriverPage : Page
                     _notifications.Info($"נמצא לקוח קיים ב: {string.Join(", ", clients.ProfilesWithMatch)}.");
             }
 
+            await _lookup.FillCompanyAddressAsync(View, ct);
             ct.ThrowIfCancellationRequested();
             GoTo(DriverFormViewModel.DriverStep);
         }
@@ -136,6 +137,9 @@ public partial class CreateDriverPage : Page
             _notifications.Error(ex, UiText.SubmitFailed);
         }
     }
+
+    private void PasteCustomerImage_Click(object sender, RoutedEventArgs e) =>
+        Reports.Behaviors.ImagePaste.PasteInto(CustomerLinkBox);
 
     private void ToInputPanel_Click(object sender, RoutedEventArgs e) => GoTo(DriverFormViewModel.UrlStep);
 

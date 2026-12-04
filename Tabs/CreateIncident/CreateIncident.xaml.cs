@@ -70,10 +70,26 @@ public partial class CreateIncident : Page
 
         // Never send a case without a reason silently.
         var reasonId = View.ResolveReportReasonId();
-        if (reasonId is null &&
-            !await _notifications.ConfirmAsync(UiText.ReasonNotMatchedTitle, UiText.ReasonNotMatched,
-                UiText.SendWithoutReason, "בחר סיבה"))
-            return;
+        if (reasonId is null)
+        {
+            // Offer the closest reasons instead of making the user scroll the whole list.
+            var candidates = View.RankReasonCandidates();
+            var items = candidates.Concat([UiText.SearchFullReasonList, UiText.SendWithoutReason]).ToList();
+            var picked = await _notifications.PickAsync(UiText.ReasonNotMatchedTitle, items);
+            if (picked is not int index) return;
+
+            if (index < candidates.Count)
+            {
+                View.ReportReason = candidates[index];
+                reasonId = View.ResolveReportReasonId();
+            }
+            else if (index == candidates.Count)
+            {
+                ReasonBox.OpenList();
+                return;
+            }
+            // else: send without a reason, as the user chose.
+        }
 
         try
         {

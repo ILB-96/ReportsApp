@@ -100,7 +100,7 @@
                 <ui:TextBox Grid.Row="4" Grid.Column="4" Text="{Binding View.ReportCost, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="מספר שלם, לדוגמה 250"/>
 
                 <TextBlock Grid.Row="5" Grid.Column="0" Style="{StaticResource GridLabelStyle}" Text="סיבה"/>
-                <controls:FuzzyUrlComboBox Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="4"
+                <controls:FuzzyUrlComboBox x:Name="ReasonBox" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="4"
                                            PlaceholderText="התחל להקליד כדי לסנן את הסיבות"
                                            ItemsSource="{Binding View.ReportReasonNames}"
                                            Text="{Binding View.ReportReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
