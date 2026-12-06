@@ -18,11 +18,13 @@ public static class DriverResultMessages
                 successMessage += " " + UiText.ContractPagesUsed(result.ContractPages, result.ContractAppendixFound);
             if (result.MergedParts.Count > 0)
                 successMessage += " " + UiText.MergedParts(string.Join(", ", result.MergedParts));
+            if (result.BetterwayUpload is { } upload && UiText.BetterwayUpload(upload) is { Length: > 0 } uploadText)
+                successMessage += " " + uploadText;
 
-            if (result.ContractMissing)
+            if (result.ContractMissing || result.BetterwayUpload?.HasProblem == true)
             {
                 // The driver was created, but the file the user sends on is incomplete — make that loud.
-                notifications.Warning($"{successMessage} {UiText.ContractNotMerged}");
+                notifications.Warning(result.ContractMissing ? $"{successMessage} {UiText.ContractNotMerged}" : successMessage);
                 return;
             }
 

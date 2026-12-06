@@ -143,14 +143,74 @@ async function getSessionStorageByOrigin() {
     return sessionStorageByOrigin;
 }
 
+// ---- FlexOffice subscription tabs ----
+// Only the subscription id, whether the page is a FlexLease Colmobil one, and the plates shown on
+// the page are sent — enough for FinesDesk to match the tab to a fine. Nothing else is read.
+const FLEX_SUBSCRIPTION_RE =
+    /^https:\/\/flexoffice\.gotoglobal\.com\/[^/]+\/stores\/[^/]+\/subscriptions\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
+
+function readFlexSubscriptionPage() {
+    const text = (document.body && document.body.innerText) || "";
+    if (text.trim().length === 0) return null;   // still loading
+    const plates = new Set();
+    for (const m of text.matchAll(/(?<![\d-])\d{2,3}-\d{2,3}-\d{2,3}(?![\d-])/g)) plates.add(m[0]);
+    for (const m of text.matchAll(/(?<![\d-])\d{7,8}(?![\d-])/g)) plates.add(m[0]);
+    return { isColmobil: /FlexLease\s+Colmobil/i.test(text), plates: [...plates] };
+}
+
+async function getFlexSubscriptions() {
+    const tabs = await withTimeout(
+        chrome.tabs.query({ url: "https://flexoffice.gotoglobal.com/*" }),
+        TAB_SCRIPT_TIMEOUT_MS,
+        []
+    );
+    const out = [];
+    for (const tab of tabs) {
+        const match = FLEX_SUBSCRIPTION_RE.exec(tab.url || "");
+        if (!match) continue;
+        const page = await withTimeout(
+            chrome.scripting.executeScript({
+                target: { tabId: tab.id },
+                func: readFlexSubscriptionPage
+            }).then(([{ result }]) => result),
+            TAB_SCRIPT_TIMEOUT_MS
+        );
+        out.push({
+            url: tab.url,
+            subscriptionId: match[1].toLowerCase(),
+            isColmobil: page ? page.isColmobil : null,
+            plates: page ? page.plates : []
+        });
+    }
+    return out;
+}
+
+// FlexOffice signs in with HttpOnly cookies; only those are sent (analytics cookies are skipped).
+async function getFlexOfficeCookies() {
+    const all = await withTimeout(
+        chrome.cookies.getAll({ url: "https://flexoffice.gotoglobal.com/" }),
+        COOKIE_FETCH_TIMEOUT_MS,
+        []
+    );
+    const picked = {};
+    for (const c of all) {
+        if (c.httpOnly && c.value) picked[c.name] = c.value;
+    }
+    return Object.keys(picked).length > 0 ? picked : null;
+}
+
 async function pushChromeState() {
     // Collect all data in parallel; each step has its own internal timeout
     const [
         { urls, origins },
         betterwayRefreshToken,
+        flexSubscriptions,
+        flexOfficeCookies,
     ] = await Promise.all([
         withTimeout(getCrmOriginsFromTabs(), PUSH_TOTAL_TIMEOUT_MS, { urls: [], origins: [] }),
         withTimeout(getBetterwayRefreshToken(), PUSH_TOTAL_TIMEOUT_MS, null),
+        withTimeout(getFlexSubscriptions(), PUSH_TOTAL_TIMEOUT_MS, []),
+        withTimeout(getFlexOfficeCookies(), PUSH_TOTAL_TIMEOUT_MS, null),
     ]);
 
     const [cookiesByOrigin, sessionStorageByOrigin] = await Promise.all([
@@ -174,7 +234,9 @@ async function pushChromeState() {
                 urls,
                 cookiesByOrigin,
                 betterwayRefreshToken,
-                sessionStorageByOrigin
+                sessionStorageByOrigin,
+                flexSubscriptions,
+                flexOfficeCookies
             })
         });
     } catch {

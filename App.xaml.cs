@@ -113,6 +113,7 @@ public partial class App : Application
                 services.AddSingleton<IBetterwayVehicleSearch, BetterwayVehicleSearch>();
                 services.AddSingleton<IDriverSubmissionService, DriverSubmissionService>();
                 services.AddSingleton<DriverLookupFlow>();
+                services.AddSingleton<Reports.Services.FlexOffice.ICaseSourceResolver, Reports.Services.FlexOffice.CaseSourceResolver>();
                 services.AddSingleton<ICrmBrandResolver, CrmBrandResolver>();
                 services.AddSingleton<IDriverPaths, DriverPaths>();
                 services.AddSingleton<ITemplateCatalog, TemplateCatalog>();
@@ -156,12 +157,25 @@ public partial class App : Application
                     c.DefaultRequestHeaders.Add("Origin", "https://app.betterway.co.il");
                     c.DefaultRequestHeaders.Add("Referer", "https://app.betterway.co.il/");
                 });
+                services.AddHttpClient<IBetterwayDocumentUpload, BetterwayDocumentUpload>(c =>
+                {
+                    c.BaseAddress = new Uri("https://api.betterway.co.il/");
+                    c.Timeout = TimeSpan.FromMinutes(2);   // a multi-page contract is a few MB
+                    c.DefaultRequestHeaders.Add("Origin", "https://app.betterway.co.il");
+                    c.DefaultRequestHeaders.Add("Referer", "https://app.betterway.co.il/");
+                });
                 services.AddHttpClient<IBetterwayClientSearch, BetterwayClientSearch>(c =>
                 {
                     c.BaseAddress = new Uri("https://api.betterway.co.il/");
                     c.DefaultRequestHeaders.Add("Origin", "https://app.betterway.co.il");
                     c.DefaultRequestHeaders.Add("Referer", "https://app.betterway.co.il/");
                 });
+                services.AddHttpClient<Reports.Services.FlexOffice.IFlexOfficeClient, Reports.Services.FlexOffice.FlexOfficeClient>(c =>
+                    {
+                        c.BaseAddress = new Uri("https://flexoffice.gotoglobal.com/");
+                        c.Timeout = TimeSpan.FromSeconds(30);
+                    })
+                    .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.HttpClientHandler { UseCookies = false });
                 services.AddHttpClient<Reports.Services.Registry.ICompanyRegistryLookup, Reports.Services.Registry.CompanyRegistryLookup>(c =>
                 {
                     c.BaseAddress = new Uri("https://data.gov.il/");

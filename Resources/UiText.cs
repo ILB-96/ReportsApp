@@ -94,6 +94,82 @@ public static class UiText
     public const string CompanyNotInRegistry = "החברה לא נמצאה ברשם החברות — יש להשלים כתובת ידנית.";
     public const string CompanyLookupFailed = "לא ניתן היה לבדוק ברשם החברות כרגע — יש להשלים כתובת ידנית.";
 
+    // ---- FlexOffice / back office source ----
+    private static string FlexKind(bool? isColmobil) => isColmobil switch
+    {
+        true => "FlexLease Colmobil",
+        false => "ליסינג עסקי",
+        null => "סוג לא ידוע",
+    };
+    public static string SourceFlexOffice(string subscription, bool? isColmobil) =>
+        $"מקור: FlexOffice · מנוי {subscription} · {FlexKind(isColmobil)}";
+    public static string SourceBackOffice(string reservation) => $"מקור: Back office · הזמנה {reservation}";
+    public const string PickFlexSubscriptionTitle = "כמה מנויי FlexOffice פתוחים מתאימים לרכב — בחר את הנכון";
+    public static string FlexSubscriptionChoice(string subscription, bool? isColmobil) => $"מנוי {subscription} · {FlexKind(isColmobil)}";
+    public static string FlexOfficeApplied(string subscription, IReadOnlyList<string> filled) =>
+        filled.Count == 0
+            ? $"זוהה מנוי FlexOffice {subscription}. השדות כבר היו מלאים ולא שונו."
+            : $"זוהה מנוי FlexOffice {subscription}. מולאו: {string.Join(", ", filled)}.";
+    public const string FlexHeaderUnknown =
+        "לא הצלחתי לקרוא את כותרת המנוי ב-FlexOffice, לכן סוג הליסינג לא מולא. בחר אותו ידנית.";
+    public const string FlexTabsNotMatched =
+        "פתוח מנוי FlexOffice של רכב אחר — לא נעשה בו שימוש.";
+    public const string FlexOfficeDismissed = "הוסרו הפרטים שמולאו מ-FlexOffice.";
+    public const string CheckingFlexPeriod = "בודק את תקופת החוזה ב-FlexOffice...";
+    public const string FineOutsidePeriodTitle = "הדוח מחוץ לתקופת החוזה";
+    public const string StillWithCustomer = "היום (הרכב עדיין אצל הלקוח)";
+    public const string SendAnyway = "שלח בכל זאת";
+    public static string FineOutsideContract(string fineTime, string start, string end) =>
+        $"הדוח מתאריך {fineTime} מחוץ לתקופת החוזה {start} – {end}. לשלוח בכל זאת?";
+    public const string FlexOfficeNotSignedIn =
+        "אין חיבור ל-FlexOffice. פתח את FlexOffice ב-Chrome (מחובר), המתן כמה שניות ונסה שוב.";
+    public const string FlexOfficeFailed = "לא הצלחתי לקרוא מ-FlexOffice — יש להשלים תאריכים וקבצים ידנית.";
+    public static string FlexNoHandover(string plate) =>
+        $"לא נמצאה מסירה של הרכב {plate} ב-FlexOffice — יש להשלים תאריכים וקבצים ידנית.";
+    public static string FineOutsidePeriod(string fineTime) =>
+        $"שים לב: הדוח ({fineTime}) מחוץ לתקופה שבה הרכב היה אצל הלקוח.";
+    public static string FlexDriverPlanned(string start, string? end, bool carStillOut, bool planDownloads,
+        bool hasContracts, bool hasPickup, bool hasReturn)
+    {
+        var parts = new List<string>
+        {
+            end is null ? $"FlexOffice: תקופה מ-{start}" :
+            carStillOut ? $"FlexOffice: תקופה {start} – {end} (הרכב עדיין אצל הלקוח, סיום לפי המנוי)" :
+                          $"FlexOffice: תקופה {start} – {end}"
+        };
+        if (planDownloads)
+        {
+            var files = new List<string>();
+            if (hasContracts) files.Add("חוזה (לפי לוחית הרכב)");
+            if (hasPickup) files.Add("טופס מסירה");
+            if (hasReturn) files.Add("טופס החזרה");
+            if (files.Count > 0) parts.Add($"ביצירת הנהג יורדו: {string.Join(", ", files)}");
+            if (carStillOut) parts.Add("אין טופס החזרה (הרכב לא הוחזר)");
+            else if (!hasReturn) parts.Add("לא נמצא טופס החזרה");
+            if (!hasPickup) parts.Add("לא נמצא טופס מסירה");
+            if (!hasContracts) parts.Add("אין חוזים במנוי");
+        }
+        return string.Join(" · ", parts) + ".";
+    }
+    public const string DownloadingFlexFiles = "מוריד קבצים מ-FlexOffice ובודק את החוזים...";
+    public static string FlexDownloaded(IReadOnlyList<string> parts) => $"הורדו מ-FlexOffice: {string.Join(", ", parts)}.";
+    public static string ContractFromFlex(string date, Reports.Services.FlexOffice.ContractMatch how) => how switch
+    {
+        Reports.Services.FlexOffice.ContractMatch.ByPlate => $"חוזה מ-{date} (כולל את לוחית הרכב)",
+        _ => $"חוזה מ-{date} (ללא לוחית — לפי תאריך המסירה)",
+    };
+    public const string ContractUnconfirmedTitle = "החוזה לא אומת לפי לוחית";
+    public static string ContractUnconfirmed(string fileName) =>
+        $"אף חוזה במנוי לא כולל את לוחית הרכב. נבחר \"{fileName}\" — חוזה בלי לוחית, הקרוב ביותר לתאריך המסירה. בדוק אותו לפני שממשיכים.";
+    public const string ContractNotFoundTitle = "לא נמצא חוזה לרכב";
+    public static string ContractNotFoundForPlate(string plate) =>
+        $"אף חוזה במנוי לא שייך לרכב {plate} (החוזים כוללים לוחיות של רכבים אחרים). אפשר להמשיך בלי חוזה ולהוסיף אותו ידנית.";
+    public const string ContinueAnyway = "המשך";
+    public const string ContinueWithoutContract = "המשך בלי חוזה";
+    public const string FlexDownloadFailedTitle = "ההורדה מ-FlexOffice נכשלה";
+    public const string FlexDownloadFailed = "לא הצלחתי להוריד את הקבצים מ-FlexOffice.";
+    public const string ContinueWithoutFiles = "המשך בלי הקבצים";
+
     // ---- Pasted images ----
     public const string NoImageOnClipboard = "אין תמונה בלוח. צלם עם Win+Shift+S ונסה שוב.";
     public static string ImageSaved(string fileName) => $"צילום המסך נשמר בהורדות: {fileName}";
@@ -105,4 +181,33 @@ public static class UiText
         appendixFound ? $"מהחוזה נלקחו עמודים {pages} (עמוד ראשון + נספח א')." : $"מהחוזה נלקחו העמודים שבחרת: {pages}.";
 
     public const string InvalidPrice = "סכום הדוח בקייס לא תקין.";
+
+    // ---- Betterway documents upload ----
+    public const string UploadingToBetterway = "מעלה מסמכים ל-Betterway...";
+
+    /// <summary>One line on what was uploaded to Betterway and what needs a manual upload.</summary>
+    public static string BetterwayUpload(Reports.Services.BetterwayApi.BetterwayUploadResult r)
+    {
+        var uploaded = new List<string>();
+        var notes = new List<string>();
+        switch (r.License)
+        {
+            case Reports.Services.BetterwayApi.BetterwayUploadStatus.Uploaded: uploaded.Add($"רשיון ודרכון ({r.LicensePages} עמ')"); break;
+            case Reports.Services.BetterwayApi.BetterwayUploadStatus.AlreadyThere: notes.Add("לנהג כבר יש רשיון ב-Betterway, לא הוחלף"); break;
+            case Reports.Services.BetterwayApi.BetterwayUploadStatus.NotFound: notes.Add("הנהג לא נמצא ב-Betterway לצורך העלאה, העלה ידנית"); break;
+            case Reports.Services.BetterwayApi.BetterwayUploadStatus.Failed: notes.Add("העלאת הרשיון ל-Betterway נכשלה, העלה ידנית"); break;
+        }
+        switch (r.Contract)
+        {
+            case Reports.Services.BetterwayApi.BetterwayUploadStatus.Uploaded: uploaded.Add($"חוזה ({r.ContractPages} עמ')"); break;
+            case Reports.Services.BetterwayApi.BetterwayUploadStatus.AlreadyThere: notes.Add("לחוזה ב-Betterway כבר יש קובץ, לא הוחלף"); break;
+            case Reports.Services.BetterwayApi.BetterwayUploadStatus.NotFound when r.License != Reports.Services.BetterwayApi.BetterwayUploadStatus.NotFound:
+                notes.Add("לא נמצא חוזה לרכב ב-Betterway, העלה את contract.pdf ידנית"); break;
+            case Reports.Services.BetterwayApi.BetterwayUploadStatus.Failed: notes.Add("העלאת החוזה ל-Betterway נכשלה, העלה את contract.pdf ידנית"); break;
+        }
+
+        var text = uploaded.Count > 0 ? $"הועלו ל-Betterway: {string.Join(", ", uploaded)}." : "";
+        if (notes.Count > 0) text += (text.Length > 0 ? " " : "") + string.Join(". ", notes) + ".";
+        return text;
+    }
 }

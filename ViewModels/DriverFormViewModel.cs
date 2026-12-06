@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.Windows;
+using Reports.Resources;
+using Reports.Services.FlexOffice;
 using Reports.Services.BetterwayApi;
 using Reports.Services.Drivers;
 using Reports.Services.Reservation;
@@ -49,6 +52,32 @@ public abstract class DriverFormViewModel : FormViewModelBase
     {
         Rule(UrlStep, nameof(Url), () => CheckUrl(Url));
     }
+
+    // ---- Source: FlexOffice or back office (decided once per fetch) ----
+    private CaseSource _source = CaseSource.None;
+
+    public CaseSource Source
+    {
+        get => _source;
+        set
+        {
+            if (!SetField(ref _source, value ?? CaseSource.None)) return;
+            OnPropertyChanged(nameof(SourceText));
+            OnPropertyChanged(nameof(SourceVisibility));
+        }
+    }
+
+    public string SourceText => Source switch
+    {
+        { Kind: CaseSourceKind.FlexOffice, Subscription: { } s } => UiText.SourceFlexOffice(CaseSource.ShortId(s), s.IsColmobil),
+        { Kind: CaseSourceKind.BackOffice, ReservationNumber: { } r } => UiText.SourceBackOffice(r),
+        _ => string.Empty,
+    };
+
+    public Visibility SourceVisibility => Source.Kind == CaseSourceKind.None ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>FlexOffice files to download when the driver is created (Create Driver page only).</summary>
+    public FlexDownloadPlan? PendingFlexDownload { get; set; }
 
     public string Url { get => _url; set => SetField(ref _url, value ?? string.Empty); }
     public string ServiceType { get => _serviceType; set => SetField(ref _serviceType, value ?? string.Empty); }
@@ -220,6 +249,8 @@ public abstract class DriverFormViewModel : FormViewModelBase
                     ReservationEndDate = OriginType = CarType = OriginAddress = DistanceKm = ReservationCost =
                         string.Empty;
 
+        Source = CaseSource.None;
+        PendingFlexDownload = null;
         ClearErrors();
         ForgetFetch();
     }

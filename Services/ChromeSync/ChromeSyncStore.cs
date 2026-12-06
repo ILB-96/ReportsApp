@@ -2,6 +2,11 @@ using System.Collections.ObjectModel;
 
 namespace Reports.Services.ChromeSync;
 
+/// <summary>An open FlexOffice subscription tab, as reported by the Chrome extension.</summary>
+/// <param name="IsColmobil">True when the page header says "FlexLease Colmobil"; null when the page wasn't readable yet.</param>
+/// <param name="Plates">Plate numbers shown on the page, used to match the tab to a fine.</param>
+public sealed record FlexSubscriptionTab(string Url, string SubscriptionId, bool? IsColmobil, IReadOnlyList<string> Plates);
+
 public sealed class ChromeSyncStore
 {
     private readonly object _gate = new();
@@ -15,6 +20,10 @@ public sealed class ChromeSyncStore
         new(StringComparer.OrdinalIgnoreCase);
 
     private string? _betterwayRefreshToken;
+
+    private IReadOnlyList<FlexSubscriptionTab> _flexSubscriptions = [];
+    private const string FlexOfficeHost = "flexoffice.gotoglobal.com";
+    private IReadOnlyDictionary<string, string> _flexOfficeCookies = new Dictionary<string, string>();
 
     private static readonly HashSet<string> BoHosts = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -46,7 +55,9 @@ public sealed class ChromeSyncStore
         IEnumerable<string> urls,
         IDictionary<string, Dictionary<string, string>> cookiesByOrigin,
         string? payloadBetterwayRefreshToken,
-        IDictionary<string, Dictionary<string, string>>? sessionStorageByOrigin = null)
+        IDictionary<string, Dictionary<string, string>>? sessionStorageByOrigin = null,
+        IEnumerable<FlexSubscriptionTab>? flexSubscriptions = null,
+        IDictionary<string, string>? flexOfficeCookies = null)
     {
         Interlocked.Exchange(ref _lastSyncTicksUtc, DateTime.UtcNow.Ticks);
 
@@ -110,7 +121,36 @@ public sealed class ChromeSyncStore
 
             if (!string.IsNullOrWhiteSpace(payloadBetterwayRefreshToken))
                 _betterwayRefreshToken = payloadBetterwayRefreshToken;
+
+            // Replaced on every post: a closed tab must disappear.
+            _flexSubscriptions = (flexSubscriptions ?? [])
+                .Where(t => t is not null
+                            && Uri.TryCreate(t.Url, UriKind.Absolute, out var u)
+                            && u.Host.Equals(FlexOfficeHost, StringComparison.OrdinalIgnoreCase)
+                            && Guid.TryParse(t.SubscriptionId, out _))
+                .Select(t => t with { SubscriptionId = t.SubscriptionId.ToLowerInvariant(), Plates = t.Plates ?? [] })
+                .ToList();
+
+            // Kept until a newer login arrives (the cookies don't change on every post).
+            if (flexOfficeCookies is { Count: > 0 })
+                _flexOfficeCookies = flexOfficeCookies
+                    .Where(x => !string.IsNullOrWhiteSpace(x.Key) && !string.IsNullOrWhiteSpace(x.Value))
+                    .ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal);
         }
+    }
+
+    /// <summary>The FlexOffice sign-in cookies from Chrome (empty until FlexOffice is opened there).</summary>
+    public IReadOnlyDictionary<string, string> GetFlexOfficeCookies()
+    {
+        lock (_gate)
+            return _flexOfficeCookies;
+    }
+
+    /// <summary>FlexOffice subscription tabs open in Chrome right now.</summary>
+    public IReadOnlyList<FlexSubscriptionTab> GetFlexSubscriptions()
+    {
+        lock (_gate)
+            return _flexSubscriptions;
     }
 
     public string? GetBetterwayRefreshToken()

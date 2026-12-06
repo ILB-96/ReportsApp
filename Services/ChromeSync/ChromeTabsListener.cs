@@ -76,7 +76,8 @@ public sealed class ChromeTabsListener(ChromeSyncStore store) : BackgroundServic
 
                     await Application.Current.Dispatcher.InvokeAsync(() =>
                     {
-                        store.ReplaceAll(urls, cookiesByOrigin, payload?.BetterwayRefreshToken, sessionStorageByOrigin);
+                        store.ReplaceAll(urls, cookiesByOrigin, payload?.BetterwayRefreshToken, sessionStorageByOrigin,
+                            payload?.FlexSubscriptions, payload?.FlexOfficeCookies);
                     });
 
                     ctx.Response.StatusCode = 200;
@@ -120,4 +121,6 @@ public sealed class ChromeSyncPayload
     public Dictionary<string, Dictionary<string, string>>? CookiesByOrigin { get; init; }
     public string? BetterwayRefreshToken { get; init; }
     public Dictionary<string, Dictionary<string, string>>? SessionStorageByOrigin { get; init; }
+    public List<FlexSubscriptionTab>? FlexSubscriptions { get; init; }
+    public Dictionary<string, string>? FlexOfficeCookies { get; init; }
 }

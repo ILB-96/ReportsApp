@@ -93,6 +93,7 @@ public partial class CreateDriverPage : Page
             }
 
             await _lookup.FillCompanyAddressAsync(View, ct);
+            await _lookup.ApplySourceAsync(View, ct, planDownloads: true);
             ct.ThrowIfCancellationRequested();
             GoTo(DriverFormViewModel.DriverStep);
         }
@@ -119,6 +120,8 @@ public partial class CreateDriverPage : Page
 
         try
         {
+            if (!await _lookup.DownloadFlexFilesAsync(View, () => Loading.BeginScope(UiText.DownloadingFlexFiles, UiText.MayTakeSeconds)))
+                return;
             using var scope = Loading.BeginScope(UiText.CreatingDriver, UiText.MayTakeSeconds);
 
             var brand = View.BrandForSubmit(() => _brandResolver.ServiceTypeFromUrl(View.Url));

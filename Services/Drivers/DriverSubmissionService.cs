@@ -27,6 +27,7 @@ public sealed class DriverSubmissionService(
     IBetterwayDriverApi betterwayDriverApi,
     IBetterwayVehicleSearch betterwayVehicleSearch,
     IAgreementGenerator agreementGenerator,
+    IBetterwayDocumentUpload documentUpload,
     INotificationService notifications)
     : IDriverSubmissionService
 {
@@ -134,7 +135,25 @@ public sealed class DriverSubmissionService(
         }
 
         await fileDownloader.MergePdfsAsync(pdfsToMerge, Path.Combine(accountFolder, "contract.pdf"), deleteSources: true, ct);
-        
+
+        // The driver now exists in Betterway: attach the license (+ passport) and the merged contract.
+        BetterwayUploadResult? upload = null;
+        if (createDriver)
+        {
+            var passport = new[] { "passport_email.pdf", "passport.pdf" }
+                .Select(name => Path.Combine(accountFolder, name))
+                .FirstOrDefault(File.Exists);
+            var licenseFiles = new[] { Path.Combine(accountFolder, "license.pdf"), passport }
+                .Where(p => p is not null && File.Exists(p))
+                .Select(p => p!)
+                .ToList();
+            var contractFile = Path.Combine(accountFolder, "contract.pdf");
+
+            upload = await documentUpload.UploadAsync(new BetterwayUploadRequest(
+                profile, submission.DriverId, payload.PlateNumber, payload.ContractStartDate,
+                licenseFiles, File.Exists(contractFile) ? contractFile : null), ct);
+        }
+
         // shellService.OpenDirectory(accountFolder);
         
 
@@ -149,6 +168,7 @@ public sealed class DriverSubmissionService(
             ContractAppendixFound = contractCut && contractPages!.AppendixFound,
             ContractMissing = contractMissing,
             MergedParts = mergedParts,
+            BetterwayUpload = upload,
         };
     }
 

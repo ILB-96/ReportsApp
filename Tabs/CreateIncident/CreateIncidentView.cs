@@ -1,8 +1,11 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Windows;
 using FuzzySharp;
 using Reports.Resources;
+using Reports.Services.ChromeSync;
 using Reports.Services.Crm;
+using Reports.Services.FlexOffice;
 using Reports.ViewModels;
 
 namespace Reports.Tabs.CreateIncident;
@@ -37,7 +40,15 @@ public sealed class CreateIncidentView : FormViewModelBase
     public string Data { get => _data; set => SetField(ref _data, value ?? string.Empty); }
     public string CarLicense { get => _carLicense; set => SetField(ref _carLicense, value ?? string.Empty); }
     public string VehicleId { get => _vehicleId; set => SetField(ref _vehicleId, value ?? string.Empty); }
-    public string ReservationNumber { get => _reservationNumber; set => SetField(ref _reservationNumber, value ?? string.Empty); }
+    public string ReservationNumber
+    {
+        get => _reservationNumber;
+        set
+        {
+            if (SetField(ref _reservationNumber, value ?? string.Empty))
+                OnReservationNumberChanged();
+        }
+    }
     public string ReportAddress { get => _reportAddress; set => SetField(ref _reportAddress, value ?? string.Empty); }
     public string ReportNumber { get => _reportNumber; set => SetField(ref _reportNumber, value ?? string.Empty); }
     public string ReportReason { get => _reportReason; set => SetField(ref _reportReason, value ?? string.Empty); }
@@ -75,6 +86,79 @@ public sealed class CreateIncidentView : FormViewModelBase
 
     /// <summary>For the final send: the link the data was fetched from, not the current link field.</summary>
     public IncidentRequestData ToSubmitRequest() => new() { Url = UrlForSubmit(Url), Data = Data.Trim() };
+
+    // ---- Source: FlexOffice or back office ----
+    private CaseSource _source = CaseSource.None;
+    private string? _flexDescription;   // what FlexOffice put in, so it can be taken back out
+    private string? _flexServiceType;
+
+    public CaseSource Source
+    {
+        get => _source;
+        private set
+        {
+            if (!SetField(ref _source, value)) return;
+            OnPropertyChanged(nameof(SourceText));
+            OnPropertyChanged(nameof(SourceVisibility));
+            OnPropertyChanged(nameof(DismissFlexVisibility));
+        }
+    }
+
+    public string SourceText => Source switch
+    {
+        { Kind: CaseSourceKind.FlexOffice, Subscription: { } s } => UiText.SourceFlexOffice(CaseSource.ShortId(s), s.IsColmobil),
+        { Kind: CaseSourceKind.BackOffice, ReservationNumber: { } r } => UiText.SourceBackOffice(r),
+        _ => string.Empty,
+    };
+
+    public Visibility SourceVisibility => Source.Kind == CaseSourceKind.None ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility DismissFlexVisibility => Source.Kind == CaseSourceKind.FlexOffice ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Fills the description (subscription id) and leasing type from the subscription — only empty fields.</summary>
+    /// <returns>The Hebrew names of the fields that were filled.</returns>
+    public IReadOnlyList<string> ApplyFlexOffice(FlexSubscriptionTab subscription)
+    {
+        Source = CaseSource.FlexOffice(subscription);
+        var filled = new List<string>();
+
+        if (string.IsNullOrWhiteSpace(Description))
+        {
+            Description = _flexDescription = subscription.SubscriptionId;
+            filled.Add("תיאור");
+        }
+
+        if (string.IsNullOrWhiteSpace(ServiceType) && subscription.IsColmobil is bool colmobil)
+        {
+            ServiceType = _flexServiceType = colmobil ? "colmobil" : "lease";
+            filled.Add("ליסינג");
+        }
+
+        return filled;
+    }
+
+    /// <summary>Takes back what FlexOffice filled (unless the user changed it since) and switches the source.</summary>
+    public void DropFlexOffice(CaseSource? replaceWith = null)
+    {
+        if (_flexDescription is not null && Description == _flexDescription) Description = string.Empty;
+        if (_flexServiceType is not null && ServiceType == _flexServiceType) ServiceType = string.Empty;
+        _flexDescription = _flexServiceType = null;
+        Source = replaceWith ?? CaseSource.None;
+    }
+
+    // A reservation number means a back-office case: FlexOffice data must not stay on it.
+    private void OnReservationNumberChanged()
+    {
+        var reservation = _reservationNumber.Trim();
+        if (reservation.Length > 0)
+        {
+            if (Source.Kind == CaseSourceKind.FlexOffice) DropFlexOffice(CaseSource.BackOffice(reservation));
+            else Source = CaseSource.BackOffice(reservation);
+        }
+        else if (Source.Kind == CaseSourceKind.BackOffice)
+        {
+            Source = CaseSource.None;
+        }
+    }
 
     public void FillFromDraft(ParkingFinePayload draft)
     {
@@ -125,6 +209,8 @@ public sealed class CreateIncidentView : FormViewModelBase
     {
         Url = Data = ReportAddress = ReportNumber = ReportReason = ReportCost = Municipality = Description =
             CarLicense = VehicleId = ReservationNumber = ExecutionDate = AccountId = ServiceType = string.Empty;
+        _flexDescription = _flexServiceType = null;
+        Source = CaseSource.None;
         ClearErrors();
         ForgetFetch();
         ShowInput();

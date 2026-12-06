@@ -1,7 +1,11 @@
 using Reports.Resources;
 using Reports.Services.BetterwayApi;
+using System.IO;
+using Reports.Services.Files;
+using Reports.Services.FlexOffice;
 using Reports.Services.Registry;
 using Reports.Services.UI;
+using Reports.Utilities;
 using Reports.ViewModels;
 
 namespace Reports.Services.Drivers;
@@ -14,8 +18,193 @@ public sealed class DriverLookupFlow(
     IDriverDraftService draftService,
     IBetterwayDriverSearch driverSearch,
     ICompanyRegistryLookup companyRegistry,
+    ICaseSourceResolver sourceResolver,
+    IFlexOfficeClient flexOffice,
     INotificationService notifications)
 {
+    /// <summary>
+    /// Decides FlexOffice vs back office for the fetched case. For a FlexOffice case: sets the contract
+    /// dates to when this car was with the customer, and downloads + selects the contract and the
+    /// handover/return forms. Back-office cases are left exactly as they were. Never blocks: a FlexOffice
+    /// problem only shows a notice, and the form can be completed by hand.
+    /// </summary>
+    /// <param name="planDownloads">Create Driver page only: plan the contract/handover/return downloads, which
+    /// happen when the driver is created (<see cref="DownloadFlexFilesAsync"/>). Other pages only get the dates.</param>
+    public async Task ApplySourceAsync(DriverFormViewModel view, CancellationToken ct = default, bool planDownloads = false)
+    {
+        var decision = sourceResolver.Resolve(view.ReservationNumber, view.CarLicense);
+        view.Source = decision.Source;
+
+        var tab = decision.Source.Subscription;
+        if (decision.Candidates.Count > 1)
+        {
+            var labels = decision.Candidates
+                .Select(s => UiText.FlexSubscriptionChoice(CaseSource.ShortId(s), s.IsColmobil))
+                .ToList();
+            var picked = await notifications.PickAsync(UiText.PickFlexSubscriptionTitle, labels);
+            tab = picked is int i ? decision.Candidates[i] : null;
+        }
+
+        if (tab is null)
+        {
+            if (decision.Source.Kind == CaseSourceKind.None && decision.UnmatchedFlexTabs > 0)
+                notifications.Info(UiText.FlexTabsNotMatched);
+            return;
+        }
+
+        view.Source = CaseSource.FlexOffice(tab);
+
+        try
+        {
+            var subscription = await flexOffice.GetSubscriptionAsync(tab.SubscriptionId, ct);
+            var audit = await flexOffice.GetAuditAsync(tab.SubscriptionId, ct);
+
+            // "תאריך סיום חוזה" (ReportEndDate) holds the fine's date and time and stays that way;
+            // it picks the right handover period.
+            DateTime? fineTime = DateInputParser.TryParse(view.ReportEndDate, out var t) ? t : null;
+
+            var period = FlexOfficeRules.PeriodFor(view.CarLicense, audit, fineTime);
+            if (period is null)
+            {
+                notifications.Info(UiText.FlexNoHandover(view.CarLicense));
+                return;
+            }
+
+            var end = period.End ?? subscription.ExpectedEndDate;
+            view.ReportStartDate = FlexOfficeRules.FormatForForm(period.Start);
+            // The contract's end goes to "סיום הזמנה"; Betterway gets the later of it and the fine time.
+            if (end is { } e) view.ReservationEndDate = FlexOfficeRules.FormatForForm(e);
+
+            var choice = FlexOfficeRules.ChooseDocuments(period, subscription.Documents);
+            var contracts = FlexOfficeRules.Contracts(subscription.Documents);
+
+            if (planDownloads)
+            {
+                // The files are downloaded only when the driver is created; until then, nothing guessed from
+                // Downloads may stand in for them.
+                view.ContractLink = view.PickupLink = view.ReturnLink = string.Empty;
+                view.PendingFlexDownload = new FlexDownloadPlan(
+                    tab.SubscriptionId, view.CarLicense, period, fineTime, choice.Pickup, choice.Return, contracts);
+            }
+
+            notifications.Info(UiText.FlexDriverPlanned(
+                FlexOfficeRules.FormatForForm(period.Start),
+                end is { } shownEnd ? FlexOfficeRules.FormatForForm(shownEnd) : null,
+                carStillOut: period.End is null,
+                planDownloads,
+                hasContracts: contracts.Count > 0,
+                hasPickup: choice.Pickup is not null,
+                hasReturn: choice.Return is not null));
+
+            if (fineTime is { } ft && !period.Contains(ft))
+                notifications.Warning(UiText.FineOutsidePeriod(FlexOfficeRules.FormatForForm(ft)));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Error(ex, "FlexOffice driver lookup");
+            notifications.Info(ex is UserFacingException ufe ? ufe.Message : UiText.FlexOfficeFailed);
+        }
+    }
+
+    /// <summary>
+    /// Create Driver only, right before the driver is created: downloads the planned FlexOffice files and
+    /// fills the contract/handover/return fields that are still empty (a file the user chose is kept).
+    /// The contract is the one whose text names this car — see <see cref="FlexOfficeRules.ChooseContract"/>.
+    /// Contracts checked but not used are deleted. Returns false if the user chose to stop.
+    /// </summary>
+    public async Task<bool> DownloadFlexFilesAsync(DriverFormViewModel view, Func<IDisposable> showLoading, CancellationToken ct = default)
+    {
+        var plan = view.PendingFlexDownload;
+        if (plan is null) return true;
+
+        var tempFolder = Path.Combine(Path.GetTempPath(), "FinesDesk", "flex-contracts", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var downloaded = new List<string>();
+            ContractMatch match;
+            using (showLoading())
+            {
+                // 1. Contract: check every contract of the subscription for this car's plate.
+                var contractPath = string.Empty;
+                match = ContractMatch.NotFound;
+                if (string.IsNullOrWhiteSpace(view.ContractLink))
+                {
+                    var scanned = new List<ScannedContract>();
+                    foreach (var doc in plan.Contracts)
+                    {
+                        // Each contract in its own folder: two contracts from the same day have the same name.
+                        var (path, _) = await flexOffice.DownloadAsync(doc, Path.Combine(tempFolder, scanned.Count.ToString()), ct);
+                        scanned.Add(new ScannedContract(doc, path, ContractPageSelector.FindPlates(path)));
+                    }
+
+                    var (chosen, how) = FlexOfficeRules.ChooseContract(plan.Plate, plan.Period, plan.FineTime, scanned);
+                    match = how;
+                    AppLog.Info(DescribeContractChoice(plan, scanned, chosen, how));
+                    if (chosen is not null)
+                    {
+                        contractPath = Path.Combine(FileFinder.DownloadsPath, chosen.Document.FileName);
+                        if (!File.Exists(contractPath)) File.Copy(chosen.LocalPath, contractPath);
+                        view.ContractLink = contractPath;
+                        downloaded.Add(UiText.ContractFromFlex(chosen.Document.AddedDate.ToString("dd/MM/yyyy"), how));
+                    }
+                }
+                else
+                {
+                    match = ContractMatch.ByPlate;   // the user chose a contract; don't second-guess it
+                }
+
+                // 2. Handover / return forms.
+                if (plan.Pickup is not null && string.IsNullOrWhiteSpace(view.PickupLink))
+                {
+                    view.PickupLink = (await flexOffice.DownloadAsync(plan.Pickup, FileFinder.DownloadsPath, ct)).Path;
+                    downloaded.Add("טופס מסירה");
+                }
+                if (plan.Return is not null && string.IsNullOrWhiteSpace(view.ReturnLink))
+                {
+                    view.ReturnLink = (await flexOffice.DownloadAsync(plan.Return, FileFinder.DownloadsPath, ct)).Path;
+                    downloaded.Add("טופס החזרה");
+                }
+            }
+
+            view.PendingFlexDownload = null;
+            if (downloaded.Count > 0) notifications.Info(UiText.FlexDownloaded(downloaded));
+
+            return match switch
+            {
+                ContractMatch.NoPlateClosestToHandover => await notifications.ConfirmAsync(
+                    UiText.ContractUnconfirmedTitle, UiText.ContractUnconfirmed(Path.GetFileName(view.ContractLink)),
+                    UiText.ContinueAnyway, UiText.Cancel),
+                ContractMatch.NotFound => await notifications.ConfirmAsync(
+                    UiText.ContractNotFoundTitle, UiText.ContractNotFoundForPlate(plan.Plate),
+                    UiText.ContinueWithoutContract, UiText.Cancel),
+                _ => true,
+            };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Error(ex, "FlexOffice download");
+            return await notifications.ConfirmAsync(UiText.FlexDownloadFailedTitle,
+                ex is UserFacingException ufe ? ufe.Message : UiText.FlexDownloadFailed,
+                UiText.ContinueWithoutFiles, UiText.Cancel);
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempFolder)) Directory.Delete(tempFolder, recursive: true); }
+            catch (IOException) { /* a file still open; the temp folder is cleaned by Windows eventually */ }
+        }
+    }
+
+    /// <summary>One log line per decision (dates and plates only), so a wrong pick can be traced.</summary>
+    private static string DescribeContractChoice(FlexDownloadPlan plan, IReadOnlyList<ScannedContract> scanned,
+        ScannedContract? chosen, ContractMatch how)
+    {
+        var candidates = string.Join("; ", scanned.Select(s =>
+            $"{s.Document.AddedDate:dd/MM/yyyy HH:mm} [{(s.Plates.Count == 0 ? "no plate" : string.Join(",", s.Plates))}]"));
+        return $"FlexOffice contract for {plan.Plate} (subscription {plan.SubscriptionId}): handover {plan.Period.Start:dd/MM/yyyy HH:mm}, " +
+               $"fine {plan.FineTime?.ToString("dd/MM/yyyy HH:mm") ?? "unknown"}; candidates: {candidates}; " +
+               $"chosen: {chosen?.Document.AddedDate.ToString("dd/MM/yyyy HH:mm") ?? "none"} ({how})";
+    }
+
     /// <summary>
     /// For a company (ח.פ.) whose address is incomplete, fills the empty address fields from the
     /// Companies Registrar. Never blocks: a failed lookup only shows a short notice.

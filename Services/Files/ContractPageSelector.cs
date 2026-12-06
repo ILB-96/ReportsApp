@@ -53,6 +53,14 @@ public static class ContractPageSelector
 
     private sealed record Heading(int Page, double Y, double PageHeight, char Letter, string Text);
 
+    /// <summary>The license plates written in the contract (normally exactly one: the contract's car).</summary>
+    public static IReadOnlyList<string> FindPlates(string pdfPath)
+    {
+        using var document = PdfDocument.Open(pdfPath);
+        var text = string.Join("\n", document.GetPages().Select(p => p.Text));
+        return Reports.Services.FlexOffice.FlexOfficeRules.FindPlates(text);
+    }
+
     public static ContractPageSelection Select(string pdfPath)
     {
         using var document = PdfDocument.Open(pdfPath);

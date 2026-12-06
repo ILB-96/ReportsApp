@@ -18,4 +18,7 @@ public sealed class DriverSubmissionResult
 
     /// <summary>Hebrew names of the parts merged into contract.pdf, in order.</summary>
     public IReadOnlyList<string> MergedParts { get; init; } = [];
+
+    /// <summary>The automatic upload of the license/passport and contract to Betterway (null when not attempted).</summary>
+    public Reports.Services.BetterwayApi.BetterwayUploadResult? BetterwayUpload { get; init; }
 }

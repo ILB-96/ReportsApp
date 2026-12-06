@@ -61,6 +61,7 @@ public partial class CreateDeposition : Page
             if (hit is not null) View.FillFromDriver(hit.Driver);
 
             await _lookup.FillCompanyAddressAsync(View, ct);
+            await _lookup.ApplySourceAsync(View, ct);
             ct.ThrowIfCancellationRequested();
             GoTo(DriverFormViewModel.DriverStep);
         }

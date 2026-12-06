@@ -65,7 +65,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal"><TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.FetchedCaseText}" Visibility="{Binding View.FetchedCaseVisibility}" ToolTip="{Binding View.FetchedUrl}"/></StackPanel>
+                <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal"><TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.FetchedCaseText}" Visibility="{Binding View.FetchedCaseVisibility}" ToolTip="{Binding View.FetchedUrl}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" Text="{Binding View.SourceText}" Visibility="{Binding View.SourceVisibility}" ToolTip="{Binding View.Source.Subscription.Url}"/></StackPanel>
                 <TextBlock Grid.Row="1" Grid.ColumnSpan="5" Style="{StaticResource SectionTitleStyle}" Text="פרטי הדוח"/>
                 <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="מספר דוח"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
                 <ui:TextBox Grid.Row="2" Grid.Column="1" Text="{Binding View.ReportNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
@@ -112,7 +112,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal"><TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.FetchedCaseText}" Visibility="{Binding View.FetchedCaseVisibility}" ToolTip="{Binding View.FetchedUrl}"/></StackPanel>
+                <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal"><TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.FetchedCaseText}" Visibility="{Binding View.FetchedCaseVisibility}" ToolTip="{Binding View.FetchedUrl}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" Text="{Binding View.SourceText}" Visibility="{Binding View.SourceVisibility}" ToolTip="{Binding View.Source.Subscription.Url}"/></StackPanel>
                 <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="תחילת הזמנה"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
                 <ui:TextBox Grid.Row="1" Grid.Column="1" Text="{Binding View.ReportStartDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="dd/MM/yyyy HH:mm"/>
                 <TextBlock Grid.Row="1" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="סיום הזמנה"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
