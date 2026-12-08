@@ -30,13 +30,18 @@ public sealed class DriverLookupFlow(
     /// </summary>
     /// <param name="planDownloads">Create Driver page only: plan the contract/handover/return downloads, which
     /// happen when the driver is created (<see cref="DownloadFlexFilesAsync"/>). Other pages only get the dates.</param>
-    public async Task ApplySourceAsync(DriverFormViewModel view, CancellationToken ct = default, bool planDownloads = false)
+    /// <param name="knownSubscription">The subscription is already known (the customer was found through it):
+    /// used as is, without looking or asking again.</param>
+    public async Task ApplySourceAsync(DriverFormViewModel view, CancellationToken ct = default, bool planDownloads = false,
+        Reports.Services.ChromeSync.FlexSubscriptionTab? knownSubscription = null)
     {
         // "תאריך סיום חוזה" (ReportEndDate) holds the fine's date and time and stays that way;
         // it finds the subscription and picks the right handover period.
         DateTime? fineTime = DateInputParser.TryParse(view.ReportEndDate, out var t) ? t : null;
 
-        var decision = await sourceResolver.ResolveAsync(view.ReservationNumber, view.CarLicense, fineTime, ct);
+        var decision = knownSubscription is not null
+            ? new CaseSourceDecision(CaseSource.FlexOffice(knownSubscription), [], 0)
+            : await sourceResolver.ResolveAsync(view.ReservationNumber, view.CarLicense, fineTime, ct);
         view.Source = decision.Source;
 
         var tab = decision.Source.Subscription;

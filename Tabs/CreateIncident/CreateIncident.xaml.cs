@@ -2,13 +2,16 @@ using System.Windows;
 using System.Windows.Controls;
 using Reports.Resources;
 using Reports.Services.BetterwayApi;
+using Reports.Services.BetterwayExternal;
 using Reports.Services.ChromeSync;
 using Reports.Services.Crm;
 using Reports.Services.Drivers;
 using Reports.Services.FlexOffice;
 using Reports.Services.Incident;
+using Reports.Services.Transfer;
 using Reports.Services.UI;
 using Reports.Tabs.CreateDriver;
+using Reports.Tabs.Transfer;
 
 namespace Reports.Tabs.CreateIncident;
 
@@ -23,6 +26,11 @@ public partial class CreateIncident : Page
     private readonly DriverLookupFlow _driverLookup;
     private readonly IBetterwayDriverSearch _driverSearch;
     private readonly CreateDriverPage _driverPage;
+    private readonly TransferSession _transfer;
+    private readonly TransferFlow _transferFlow;
+
+    /// <summary>The Betterway fine this case is opened for (null = an ordinary case).</summary>
+    private ExternalReport? _transferReport;
 
     public ChromeSyncStore SyncStore { get; }
     public IReadOnlyList<string> ServiceTypes { get; }
@@ -38,7 +46,9 @@ public partial class CreateIncident : Page
         IFlexOfficeClient flexOffice,
         DriverLookupFlow driverLookup,
         IBetterwayDriverSearch driverSearch,
-        CreateDriverPage driverPage)
+        CreateDriverPage driverPage,
+        TransferSession transfer,
+        TransferFlow transferFlow)
     {
         InitializeComponent();
 
@@ -50,6 +60,8 @@ public partial class CreateIncident : Page
         _driverLookup = driverLookup;
         _driverSearch = driverSearch;
         _driverPage = driverPage;
+        _transfer = transfer;
+        _transferFlow = transferFlow;
         ServiceTypes = brandResolver.ServiceTypes;
         _brandResolver = brandResolver;
         SyncStore = syncStore;
@@ -99,6 +111,34 @@ public partial class CreateIncident : Page
         {
             _notifications.Error(ex, UiText.FetchFailed);
         }
+    }
+
+    /// <summary>
+    /// Opens a case for a Betterway fine (transfer queue): the fine's details stand in for the pasted text.
+    /// The user leaves the CRM link empty to find the customer in FlexOffice, or pastes it, then fetches.
+    /// </summary>
+    public void ShowReport(ExternalReport report)
+    {
+        View.Clear();
+        View.Data = TransferSession.FineText(report);
+        View.TransferText = $"הסבה {_transfer.Position}: {TransferSession.Describe(report)}";
+        _transferReport = report;
+        GoTo(0);
+    }
+
+    private bool InTransfer => _transferReport is not null && ReferenceEquals(_transfer.Current, _transferReport);
+
+    private async void SkipTransfer_Click(object sender, RoutedEventArgs e)
+    {
+        if (!InTransfer) return;
+        EndTransferMode();
+        await _transferFlow.SkipAsync();
+    }
+
+    private void EndTransferMode()
+    {
+        _transferReport = null;
+        View.TransferText = string.Empty;
     }
 
     /// <summary>
@@ -242,11 +282,15 @@ public partial class CreateIncident : Page
                 caseUrl = await _incidentSubmissionService.SubmitAsync(View.ToSubmission(reasonId), View.ToSubmitRequest());
             }
 
+            var inTransfer = InTransfer;
             View.Clear();
+            EndTransferMode();
             FocusHelper.FocusFirstInputLater(this);
             _notifications.Success(UiText.CaseCreated);
 
-            if (caseUrl is not null) await PrepareDriverAsync(caseUrl);
+            // A Betterway transfer continues to Create Customer; an ordinary case may prepare a driver.
+            if (inTransfer && caseUrl is not null) await _transferFlow.CaseCreatedAsync(caseUrl);
+            else if (caseUrl is not null) await PrepareDriverAsync(caseUrl);
         }
         catch (Exception ex)
         {

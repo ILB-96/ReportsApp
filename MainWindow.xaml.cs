@@ -29,6 +29,8 @@ public partial class MainWindow
         [typeof(Tabs.ShortcutsPage)] = ("קיצורים", "תבניות מייל מוכנות להעתקה ללוח."),
         [typeof(Tabs.CreateDriver.CreateDriverPage)] = ("יצירת נהג", "מאחזר את פרטי הנהג מה-CRM ויוצר אותו במערכת."),
         [typeof(Tabs.CreateIncident.CreateIncident)] = ("קייס דוח חניה", "מאחזר את פרטי הדוח ופותח קייס ב-CRM."),
+        [typeof(Tabs.Transfer.TransferPage)] = ("הסבת דוחות", "דוחות שממתינים להסבה ב-Betterway: בחר דוחות, מצא את הלקוח, פתח קייס והסב."),
+        [typeof(Tabs.CreateCustomer.CreateCustomerPage)] = ("לקוח להסבה", "בודק את פרטי הלקוח והמסמכים ומסב את הדוח ב-Betterway."),
     };
 
     private readonly UserSettingsService _settings;

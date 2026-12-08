@@ -1,0 +1,194 @@
+<Page x:Class="Reports.Tabs.CreateCustomer.CreateCustomerPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:controls="clr-namespace:Reports.Controls"
+      xmlns:behaviors="clr-namespace:Reports.Behaviors"
+      FlowDirection="RightToLeft"
+      d:DesignHeight="900"
+      d:DesignWidth="700"
+      Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+      mc:Ignorable="d">
+    <Grid Margin="5">
+
+        <!-- Step 1: the fine, and where the customer comes from -->
+        <ui:Card Padding="20" Margin="0,0,0,10" Background="Transparent" VerticalAlignment="Top"
+                 Visibility="{Binding View.InputPanelVisibility}">
+            <Grid Grid.IsSharedSizeScope="True">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Label"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/>
+                    <TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.TransferText}" Visibility="{Binding View.TransferVisibility}"/>
+                    <TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="8,0,0,8" Visibility="{Binding View.TransferVisibility}"><Hyperlink Click="Skip_Click" ToolTip="דלג על הדוח הזה ועבור לבא בתור">דלג</Hyperlink></TextBlock>
+                    <TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="8,0,0,8" Visibility="{Binding View.TransferVisibility}"><Hyperlink Click="Stop_Click" ToolTip="עצור את תור ההסבה">עצור</Hyperlink></TextBlock>
+                </StackPanel>
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource FieldHintStyle}" Margin="0,0,0,10"
+                           Text="אין דוח פתוח. בחר דוחות בדף ההסבה, או הזן מספר דוח שם." Visibility="{Binding View.NoReportVisibility}"/>
+                <TextBlock Grid.Row="2" Style="{StaticResource GridLabelStyle}" Text="קישור ל-CRM (קייס או לקוח)"/>
+                <controls:FuzzyUrlComboBox Grid.Row="2" Grid.Column="1"
+                                           FlowDirection="LeftToRight"
+                                           PlaceholderText="ריק = חיפוש הלקוח ב-FlexOffice לפי הרכב וזמן הדוח"
+                                           ItemsSource="{Binding SyncStore.TabUrls}"
+                                           Text="{Binding View.Url, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource FieldHintStyle}"
+                           Text="קישור לקייס או לכרטיס הלקוח. ריק: הלקוח יימצא ב-FlexOffice לפי הרכב וזמן הדוח."/>
+                <ui:Button Grid.Row="4" Grid.Column="1" Content="אחזר לקוח" IsDefault="True" MaxWidth="220"
+                           HorizontalAlignment="Left" Style="{StaticResource PrimaryActionButtonStyle}"
+                           ToolTip="Enter" Click="Fetch_Click"/>
+            </Grid>
+        </ui:Card>
+
+        <!-- Step 2: customer details and documents -->
+        <ui:Card Padding="20" Margin="0,0,0,10" Background="Transparent" VerticalAlignment="Top"
+                 Visibility="{Binding View.DataPanelVisibility}">
+            <Grid Grid.IsSharedSizeScope="True">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Label"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="20"/>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Label"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/>
+                    <TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.TransferText}" Visibility="{Binding View.TransferVisibility}"/>
+                    <TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" Text="{Binding View.SourceText}" Visibility="{Binding View.SourceVisibility}" ToolTip="{Binding View.Source.Subscription.Url}"/>
+                </StackPanel>
+
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="5" Style="{StaticResource SectionTitleStyle}" Text="פרטי לקוח"/>
+                <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="סוג לקוח"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ComboBox Grid.Row="2" Grid.Column="1" Margin="0,4" ItemsSource="{Binding View.KindNames}" SelectedIndex="{Binding View.KindIndex, Mode=TwoWay}"/>
+                <TextBlock Grid.Row="2" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource FieldHintStyle}" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding View.LicenseSlotText}"/>
+                <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="שם מלא (CRM)"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Grid.Row="3" Grid.Column="1" Text="{Binding View.AccountFullName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Grid.Row="3" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="ת.ז. / ח.פ. / דרכון"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Grid.Row="3" Grid.Column="4" Text="{Binding View.DriverId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Grid.Row="4" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="שם פרטי / שם חברה"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Grid.Row="4" Grid.Column="1" Text="{Binding View.FirstName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Grid.Row="4" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="שם משפחה"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Grid.Row="4" Grid.Column="4" Text="{Binding View.LastName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Grid.Row="5" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="רישיון נהיגה"/></TextBlock>
+                <ui:TextBox Grid.Row="5" Grid.Column="1" Text="{Binding View.DriverLicense, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Grid.Row="5" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="טלפון"/></TextBlock>
+                <ui:TextBox Grid.Row="5" Grid.Column="4" Text="{Binding View.Phone, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Grid.Row="6" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="אימייל"/></TextBlock>
+                <ui:TextBox Grid.Row="6" Grid.Column="1" Text="{Binding View.Email, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Left"/>
+                <TextBlock Grid.Row="6" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="לוחית רישוי"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Grid.Row="6" Grid.Column="4" Text="{Binding View.CarLicense, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+
+                <TextBlock Grid.Row="7" Grid.ColumnSpan="5" Style="{StaticResource SectionTitleStyle}" Text="כתובת"/>
+                <TextBlock Grid.Row="8" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="רחוב"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Grid.Row="8" Grid.Column="1" Text="{Binding View.Address, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Grid.Row="8" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="מספר בית"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Grid.Row="8" Grid.Column="4" Text="{Binding View.House, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Grid.Row="9" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="עיר"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Grid.Row="9" Grid.Column="1" Text="{Binding View.City, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Grid.Row="9" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="מיקוד"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Grid.Row="9" Grid.Column="4" Text="{Binding View.PostalCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+
+                <TextBlock Grid.Row="10" Grid.ColumnSpan="5" Style="{StaticResource SectionTitleStyle}" Text="מסמכים"/>
+                <TextBlock Grid.Row="11" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="קישור לרישיון"/></TextBlock>
+                <ui:TextBox Grid.Row="11" Grid.Column="1" Text="{Binding View.LicenseLink, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Left"/>
+                <TextBlock Grid.Row="11" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="קישור לדרכון"/></TextBlock>
+                <ui:TextBox Grid.Row="11" Grid.Column="4" Text="{Binding View.PassportLink, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Left"/>
+                <TextBlock Grid.Row="12" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="צילום פרופיל (עסק)"/></TextBlock>
+                <DockPanel Grid.Row="12" Grid.Column="1"><ui:Button DockPanel.Dock="Left" Margin="6,6,0,0" Padding="8,4" Click="PasteCustomerImage_Click" ToolTip="הדבק צילום מסך (Win+Shift+S) — נשמר כקובץ בהורדות" Icon="{ui:SymbolIcon ClipboardPaste20}"/><ui:TextBox x:Name="CustomerLinkBox" Text="{Binding View.CustomerLink, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Left" PlaceholderText="נתיב קובץ, או Ctrl+V לצילום מסך" behaviors:ImagePaste.FilePrefix="business-profile"/></DockPanel>
+                <TextBlock Grid.Row="12" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="קישור חוזה"/></TextBlock>
+                <ui:TextBox Grid.Row="12" Grid.Column="4" Text="{Binding View.ContractLink, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Left" PlaceholderText="FlexOffice: יורד אוטומטית בשליחה"/>
+                <TextBlock Grid.Row="13" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="קישור מסירה"/></TextBlock>
+                <ui:TextBox Grid.Row="13" Grid.Column="1" Text="{Binding View.PickupLink, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Left"/>
+                <TextBlock Grid.Row="13" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="קישור החזרה"/></TextBlock>
+                <ui:TextBox Grid.Row="13" Grid.Column="4" Text="{Binding View.ReturnLink, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextAlignment="Left"/>
+                <TextBlock Grid.Row="14" Grid.ColumnSpan="5" Style="{StaticResource FieldHintStyle}" Margin="0,6,0,0" TextWrapping="Wrap"
+                           Text="עם מספר הזמנה (גוטו/אוטותל): נשלחים ההסכם וקבלת ההזמנה שנוצרים אוטומטית. בלי הזמנה (FlexOffice): נשלחים החוזה המלא, טופס המסירה וטופס ההחזרה אם יש."/>
+                <ui:Button Grid.Row="15" Grid.Column="0" Grid.ColumnSpan="2" Content="חזרה" IsCancel="True"
+                           Style="{StaticResource SecondaryActionButtonStyle}" ToolTip="Esc" Click="ToInputPanel_Click"/>
+                <ui:Button Grid.Row="15" Grid.Column="3" Grid.ColumnSpan="2" Content="המשך" IsDefault="True"
+                           Style="{StaticResource PrimaryActionButtonStyle}" ToolTip="Enter" Click="ToRentalPanel_Click"/>
+            </Grid>
+        </ui:Card>
+
+        <!-- Step 3: rental period and send -->
+        <ui:Card Padding="20" Margin="0,0,0,10" Background="Transparent" VerticalAlignment="Top"
+                 Visibility="{Binding View.ReservationPanelVisibility}">
+            <Grid Grid.IsSharedSizeScope="True">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Label"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="20"/>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="Label"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/>
+                    <TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.TransferText}" Visibility="{Binding View.TransferVisibility}"/>
+                </StackPanel>
+                <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="תחילת השכירות"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Grid.Row="1" Grid.Column="1" Text="{Binding View.ReportStartDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="dd/MM/yyyy HH:mm"/>
+                <TextBlock Grid.Row="1" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="סיום השכירות"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <ui:TextBox Grid.Row="1" Grid.Column="4" Text="{Binding View.ReservationEndDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="dd/MM/yyyy HH:mm"/>
+                <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="זמן הדוח"/></TextBlock>
+                <ui:TextBox Grid.Row="2" Grid.Column="1" Text="{Binding View.ReportEndDate}" IsReadOnly="True"/>
+                <TextBlock Grid.Row="2" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="מספר הזמנה"/></TextBlock>
+                <ui:TextBox Grid.Row="2" Grid.Column="4" Text="{Binding View.ReservationNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Grid.Row="3" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="סוג רכב"/></TextBlock>
+                <ui:TextBox Grid.Row="3" Grid.Column="1" Text="{Binding View.CarType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Grid.Row="3" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="כתובת איסוף"/></TextBlock>
+                <ui:TextBox Grid.Row="3" Grid.Column="4" Text="{Binding View.OriginAddress, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Grid.Row="4" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text='מרחק נסיעה (ק"מ)'/></TextBlock>
+                <ui:TextBox Grid.Row="4" Grid.Column="1" Text="{Binding View.DistanceKm, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock Grid.Row="4" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="עלות הזמנה (₪)"/></TextBlock>
+                <ui:TextBox Grid.Row="4" Grid.Column="4" Text="{Binding View.ReservationCost, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="לדוגמה 250.50"/>
+                <TextBlock Grid.Row="5" Grid.ColumnSpan="5" Style="{StaticResource FieldHintStyle}" Margin="0,6,0,0" TextWrapping="Wrap"
+                           Text="אם הדוח אחרי סיום השכירות, Betterway יקבל סיום מעט אחרי זמן הדוח (כמו ביצירת נהג)."/>
+                <ui:Button Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Content="חזרה" IsCancel="True"
+                           Style="{StaticResource SecondaryActionButtonStyle}" ToolTip="Esc" Click="ToDataPanel_Click"/>
+                <ui:Button Grid.Row="6" Grid.Column="3" Grid.ColumnSpan="2" Content="צור לקוח והסב ב-Betterway" IsDefault="True"
+                           Style="{StaticResource PrimaryActionButtonStyle}" ToolTip="Enter" Click="Send_Click"/>
+            </Grid>
+        </ui:Card>
+
+        <controls:LoadingOverlay x:Name="Loading"
+                                 IsCancelable="True"
+                                 MinimumShowTimeMilliseconds="250"/>
+    </Grid>
+</Page>

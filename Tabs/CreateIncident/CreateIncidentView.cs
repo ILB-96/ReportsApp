@@ -76,6 +76,21 @@ public sealed class CreateIncidentView : FormViewModelBase
         }
     }
 
+    private string _transferText = string.Empty;
+
+    /// <summary>Set while this case is part of a Betterway transfer: which fine, and its place in the queue.</summary>
+    public string TransferText
+    {
+        get => _transferText;
+        set
+        {
+            if (!SetField(ref _transferText, value ?? string.Empty)) return;
+            OnPropertyChanged(nameof(TransferVisibility));
+        }
+    }
+
+    public Visibility TransferVisibility => TransferText.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+
     public string CustomerText => $"לקוח: {CustomerName}";
     public Visibility CustomerVisibility => CustomerName.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 

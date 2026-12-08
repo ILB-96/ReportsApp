@@ -11,6 +11,8 @@
         xmlns:tabs.CreateIncident="clr-namespace:Reports.Tabs.CreateIncident"
         xmlns:tabs.CreateAgreement="clr-namespace:Reports.Tabs.CreateAgreement"
         xmlns:tabs.CreateDeposition="clr-namespace:Reports.Tabs.CreateDeposition"
+        xmlns:tabs.Transfer="clr-namespace:Reports.Tabs.Transfer"
+        xmlns:tabs.CreateCustomer="clr-namespace:Reports.Tabs.CreateCustomer"
         FlowDirection="RightToLeft"
         Title="FinesDesk"
         Width="900"
@@ -133,6 +135,24 @@
                                        TargetPageType="{x:Type tabs.CreateIncident:CreateIncident}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="Briefcase16"/>
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+
+                <ui:NavigationViewItem Content="הסבה"
+                                       Tag="Transfer"
+                                       ToolTip="דוחות שממתינים להסבה ב-Betterway"
+                                       TargetPageType="{x:Type tabs.Transfer:TransferPage}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="ArrowSwap20"/>
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+
+                <ui:NavigationViewItem Content="לקוח להסבה"
+                                       Tag="CreateCustomer"
+                                       ToolTip="יצירת לקוח והסבת הדוח ב-Betterway"
+                                       TargetPageType="{x:Type tabs.CreateCustomer:CreateCustomerPage}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="PersonArrowRight20"/>
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
             </ui:NavigationView.MenuItems>

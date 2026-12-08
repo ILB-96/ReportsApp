@@ -20,14 +20,12 @@ public interface IDriverSubmissionService
 }
 public sealed class DriverSubmissionService(
     IDriverPaths driverPaths,
-    ITemplateCatalog templateCatalog,
-    IWordPdfExporter pdfExporter,
     IFileDownloader fileDownloader,
-    IDocxTemplateGenerator docxTemplateGenerator,
     IBetterwayDriverApi betterwayDriverApi,
     IBetterwayVehicleSearch betterwayVehicleSearch,
     IAgreementGenerator agreementGenerator,
     IBetterwayDocumentUpload documentUpload,
+    ICustomerDocuments documents,
     INotificationService notifications)
     : IDriverSubmissionService
 {
@@ -105,7 +103,7 @@ public sealed class DriverSubmissionService(
         await fileDownloader.DownloadAsPdfAsync(submission.LicenseLink, "license", accountFolder, ct);
 
         await fileDownloader.DownloadAsPdfAsync(submission.PassportLink, "passport", accountFolder, ct);
-        await CombinePassportWithEmailAsync(accountFolder, submission.Email, ct);
+        await documents.CombinePassportWithEmailAsync(accountFolder, submission.Email, ct);
 
         await fileDownloader.ImageToPdfAsync(submission.CustomerLink.Replace("\"", ""), Path.Combine(accountFolder, "customer.pdf"),
             deleteOriginal: true, ct);
@@ -121,7 +119,7 @@ public sealed class DriverSubmissionService(
 
         if (!String.IsNullOrWhiteSpace(reservation.ReservationId))
         {
-            var reservationReceipt = await GenerateReservationAsync(reservation, accountFolder, ct);
+            var reservationReceipt = await documents.GenerateReservationAsync(reservation, accountFolder, ct);
             AddPart(reservationReceipt, "קבלת הזמנה");
         }
         var contract = contractPages is not null
@@ -136,8 +134,8 @@ public sealed class DriverSubmissionService(
         AddPart(contract, contractCut ? $"חוזה ({contractPages!.PagesText})" : "חוזה");
         var contractMissing = !string.IsNullOrWhiteSpace(contractPath) && string.IsNullOrWhiteSpace(contract);
 
-        AddPart(await ConvertOrMoveAsync(submission.PickupLink, "pickup.pdf", accountFolder, ct), "טופס מסירה");
-        AddPart(await ConvertOrMoveAsync(submission.ReturnLink, "return.pdf", accountFolder, ct), "טופס החזרה");
+        AddPart(await documents.ConvertOrMoveAsync(submission.PickupLink, "pickup.pdf", accountFolder, ct), "טופס מסירה");
+        AddPart(await documents.ConvertOrMoveAsync(submission.ReturnLink, "return.pdf", accountFolder, ct), "טופס החזרה");
         
         
         var shouldGenerateAgreement =
@@ -254,42 +252,6 @@ public sealed class DriverSubmissionService(
             return 1;
         }
     }
-    private static DateTime ParseReservationDate(string? value, string fieldName)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-            throw new UserFacingException($"חסר {fieldName} — אי אפשר להפיק קבלת הזמנה.");
-        if (!DateInputParser.TryParse(value, out var date))
-            throw new UserFacingException($"{fieldName} לא תקין: \"{value}\". הפורמט הנדרש: dd/MM/yyyy HH:mm");
-        return date;
-    }
-
-    private async Task<string> GenerateReservationAsync(ReservationReceipt reservation, string accountFolder, CancellationToken ct)
-    {
-        var fields = new Dictionary<string, string>
-        {
-            ["Name"] = reservation.DriverName ?? "",
-            ["Date"] = ParseReservationDate(reservation.ReservationEndTime, "תאריך סיום ההזמנה").ToString("dd/MM/yyyy"),
-            ["Id"] = reservation.DriverId ?? "",
-            ["Car"] = reservation.CarType ?? "",
-            ["CarId"] = reservation.CarLicense ?? "",
-            ["Address"] = reservation.OriginAddress ?? "",
-            ["Km"] = reservation.DistanceKm ?? "",
-            ["Reservation"] = reservation.ReservationId ?? "",
-            ["Start"] = ParseReservationDate(reservation.ReservationStartTime, "תאריך תחילת ההזמנה").ToString("dd/MM/yyyy HH:mm"),
-            ["End"] = ParseReservationDate(reservation.ReservationEndTime, "תאריך סיום ההזמנה").ToString("dd/MM/yyyy HH:mm"),
-            ["Cost"] = reservation.ReservationCost.ToString(CultureInfo.InvariantCulture)
-        };
-
-        var safeName = FileNameUtils.SanitizeFileName(reservation.DriverName ?? "");
-        var docxPath = Path.Combine(accountFolder, $"Reservation - {safeName}.docx");
-        var resourceName = templateCatalog.ReservationTemplate(string.IsNullOrWhiteSpace(reservation.Brand) ? "goto" : reservation.Brand);
-
-        await docxTemplateGenerator.GenerateFromEmbeddedAsync(resourceName, docxPath, fields, ct);
-        
-        var pdfPath = Path.ChangeExtension(docxPath, ".pdf");
-        return await pdfExporter.ExportAsync(docxPath, pdfPath, deleteDocx: true, ct);
-    }
-    /// <summary>Checks the form and returns the driver contract(s) to create, the one holding the fine first.</summary>
     private async Task<IReadOnlyList<DriverContractPiece>> ValidateSubmission(
         DriverSubmission submission, BetterwayProfile profile, DriverImportPayload payload, DateTime fine)
     {
@@ -354,67 +316,6 @@ public sealed class DriverSubmissionService(
         
     }
     
-    private static string Clean(string? link) => (link ?? string.Empty).Replace("\"", "");
-    private async Task<string?> ConvertOrMoveAsync(string? link, string pdfName, string accountFolder, CancellationToken ct)
-    {
-        var cleaned = Clean(link);
-        var pdf = await FileDownloader.ImageToPdfAsync(cleaned, Path.Combine(accountFolder, pdfName), deleteOriginal: true, ct);
-        return string.IsNullOrWhiteSpace(pdf)
-            ? await fileDownloader.MoveIfExistsAsync(cleaned, accountFolder, ct)
-            : pdf;
-    }
-    private async Task<string?> CombinePassportWithEmailAsync(string accountFolder, string email, CancellationToken ct)
-    {
-        var passportPdf = Path.Combine(accountFolder, "passport.pdf");
-        if (!File.Exists(passportPdf) || string.IsNullOrWhiteSpace(email))
-            return null;
-
-        // 1. One-page docx: the email as a big, centered single line.
-        var emailDocx = Path.Combine(accountFolder, "email.docx");
-        CreateEmailPageDocx(emailDocx, email.Trim());
-
-        // 2. Render to PDF (deletes the docx).
-        var emailPdf = Path.ChangeExtension(emailDocx, ".pdf");
-        await pdfExporter.ExportAsync(emailDocx, emailPdf, deleteDocx: true, ct);
-
-        // 3. Merge: passport (page 1) + email (page 2). Deletes both sources.
-        var combinedPdf = Path.Combine(accountFolder, "passport_email.pdf");
-        await fileDownloader.MergePdfsAsync([passportPdf, emailPdf], combinedPdf, deleteSources: true, ct);
-
-        return combinedPdf;
-    }
-
-    private static void CreateEmailPageDocx(string path, string email)
-    {
-        // Keep it on one line: scale down as the address gets longer, still "big".
-        var pt = email.Length switch
-        {
-            <= 20 => 44,
-            <= 30 => 32,
-            <= 45 => 24,
-            _     => 18
-        };
-        var halfPoints = (pt * 2).ToString();
-
-        using var doc = WordprocessingDocument.Create(path, WordprocessingDocumentType.Document);
-        var main = doc.AddMainDocumentPart();
-
-        main.Document = new Document(
-            new Body(
-                new Paragraph(
-                    new ParagraphProperties(
-                        new Justification { Val = JustificationValues.Center }),
-                    new Run(
-                        new RunProperties(
-                            new RunFonts { Ascii = "Arial", HighAnsi = "Arial" },
-                            new Bold(),
-                            new FontSize { Val = halfPoints }),
-                        new Text(email))),
-                // Center the line vertically on the page as well.
-                new SectionProperties(
-                    new VerticalTextAlignmentOnPage { Val = VerticalJustificationValues.Center })));
-    }
-
     private static string NormalizePlate(string plate)
         => plate.Trim().Replace("-", "");
 }

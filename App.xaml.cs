@@ -10,6 +10,10 @@ using Wpf.Ui.Controls;
 using Microsoft.Extensions.Logging;
 using Reports.Services.Agreement;
 using Reports.Services.BetterwayApi;
+using Reports.Services.BetterwayExternal;
+using Reports.Services.Transfer;
+using Reports.Tabs.Transfer;
+using Reports.Tabs.CreateCustomer;
 using Reports.Services.ChromeSync;
 using Reports.Services.Crm;
 using Reports.Services.Deposition;
@@ -123,6 +127,18 @@ public partial class App : Application
                 
                 services.AddSingleton<IBetterwayVehicleSearch, BetterwayVehicleSearch>();
                 services.AddSingleton<IDriverSubmissionService, DriverSubmissionService>();
+                services.AddSingleton<ICustomerDocuments, CustomerDocuments>();
+
+                // Betterway external API: fine transfers (הסבה).
+                services.AddSingleton<BetterwayKeyStore>();
+                services.AddSingleton<BetterwayKeysDialog>();
+                services.AddHttpClient<IBetterwayExternalClient, BetterwayExternalClient>(c => c.Timeout = TimeSpan.FromMinutes(3));
+                services.AddSingleton<ITransferSubmissionService, TransferSubmissionService>();
+                services.AddSingleton<TransferSession>();
+                services.AddSingleton<TransferFlow>();
+                services.AddSingleton<Reports.Services.FlexOffice.FlexCustomerFinder>();
+                services.AddSingleton<TransferPage>();
+                services.AddSingleton<CreateCustomerPage>();
                 services.AddSingleton<DriverLookupFlow>();
                 services.AddSingleton<Reports.Services.FlexOffice.ICaseSourceResolver, Reports.Services.FlexOffice.CaseSourceResolver>();
                 services.AddSingleton<ICrmBrandResolver, CrmBrandResolver>();
