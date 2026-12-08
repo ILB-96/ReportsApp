@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using Reports.Configuration;
 using Reports.Tabs.CreateDriver;
 using Microsoft.Extensions.Configuration;
@@ -45,6 +45,17 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // One FinesDesk at a time (the Chrome extension talks to one port): an open copy is brought to the
+        // front and this one closes; a leftover copy without a window is closed.
+        if (!AppInstances.ClaimSingleInstance())
+        {
+            Shutdown();
+            return;
+        }
+
+        // Closing the main window ends the app, even if some other window was left behind.
+        ShutdownMode = ShutdownMode.OnMainWindowClose;
+
         ApplicationThemeManager.Apply(
             ApplicationTheme.Light,   // or Dark
             WindowBackdropType.Mica,  // or Tabbed, Acrylic, etc.
@@ -62,7 +73,7 @@ public partial class App : Application
                 MessageBox.Show(UiText.UnexpectedError, "FinesDesk", MessageBoxButton.OK, MessageBoxImage.Error,
                     System.Windows.MessageBoxResult.OK, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
             }
-            args.Handled = true;      // משאיר את האפליקציה בחיים
+            args.Handled = true;      // ×ž×©××™×¨ ××ª ×”××¤×œ×™×§×¦×™×” ×‘×—×™×™×
         };
 
         TaskScheduler.UnobservedTaskException += (s, args) =>
@@ -201,7 +212,27 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        _host?.Dispose();
+        // Never linger in the background holding the Chrome port: if shutting down takes too long, end the process.
+        var watchdog = new Thread(() =>
+        {
+            Thread.Sleep(TimeSpan.FromSeconds(8));
+            AppLog.Info("Shutdown took too long; ending the process.");
+            Environment.Exit(e.ApplicationExitCode);
+        }) { IsBackground = true, Name = "Shutdown watchdog" };
+        watchdog.Start();
+
+        if (_host is { } host)
+        {
+            // Off the UI thread: stopping/disposing must not wait on the dispatcher that is shutting down.
+            var stopped = Task.Run(async () =>
+            {
+                try { await host.StopAsync(TimeSpan.FromSeconds(3)); }
+                catch (Exception ex) { AppLog.Error(ex, "Stopping background services"); }
+                host.Dispose();
+            }).Wait(TimeSpan.FromSeconds(5));
+            if (!stopped) AppLog.Info("Background services did not stop in time.");
+        }
+
         base.OnExit(e);
     }
 }

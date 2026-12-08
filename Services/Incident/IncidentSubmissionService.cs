@@ -34,7 +34,7 @@ public sealed class IncidentSubmissionService(ICrmBrandResolver brandResolver,
         }
         var url = crm.BuildIncidentBrowserUrl(incidentId.Value);
         OpenInDefaultBrowser(url.ToString());
-        return null;
+        return url.ToString();
     }
     private void OpenInDefaultBrowser(string url)
         => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });

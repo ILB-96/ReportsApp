@@ -6,12 +6,19 @@ using Reports.Tabs.CreateIncident;
 
 using Reports.Resources;
 using Reports.Services.UI;
+using Reports.Utilities;
 
 namespace Reports.Services.Incident;
 
 public interface IIncidentDraftService
 {
     Task<ParkingFinePayload?> LoadDraftAsync(CreateIncidentView.IncidentRequestData request, CancellationToken ct = default);
+
+    /// <summary>The fine's details from the pasted text alone (no CRM): plate, time (UTC), amount, ….</summary>
+    ParkingFinePayload ParseFine(string data);
+
+    /// <summary>The CRM account's name, only for the user to review before sending (empty if it can't be read).</summary>
+    Task<string> GetCustomerNameAsync(string crmUrl, string accountId, CancellationToken ct = default);
 }
 
 public sealed class IncidentDraftService(
@@ -74,6 +81,28 @@ public sealed class IncidentDraftService(
         };
 
         return fineData;
+    }
+
+    public ParkingFinePayload ParseFine(string data) => ExtractFineData(data);
+
+    public async Task<string> GetCustomerNameAsync(string crmUrl, string accountId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(crmUrl) || string.IsNullOrWhiteSpace(accountId)) return string.Empty;
+        try
+        {
+            var brand = brandResolver.ServiceTypeFromUrl(crmUrl);
+            var cookies = cookieProvider.GetCookiesForUrl(crmUrl);
+            if (string.IsNullOrWhiteSpace(brand) || cookies.Count == 0) return string.Empty;
+
+            using var crm = new CrmApi(CrmClientFactory.Create(brandResolver.BaseUri(brand), cookies));
+            var account = await crm.GetAccountAsync(accountId.Trim(), ct);
+            return account.GetFirstNonEmpty("name", "fullname");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Error(ex, "Reading the case customer's name");
+            return string.Empty;
+        }
     }
 
     private static ParkingFinePayload ExtractFineData(string data)
@@ -159,7 +188,6 @@ public sealed class IncidentDraftService(
 
     private static string ToUtcIso(string raw)
     {
-        Console.WriteLine(raw);
         if (string.IsNullOrWhiteSpace(raw)) return "";
         string[] formats = { "dd/MM/yyyy HH:mm", "dd/MM/yyyy" };
         if (!DateTime.TryParseExact(raw.Trim(), formats, CultureInfo.InvariantCulture,

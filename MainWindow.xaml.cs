@@ -74,6 +74,9 @@ public partial class MainWindow
 
     // ---- Navigation / header ----
 
+    /// <summary>Opens a page as if its menu item was clicked (e.g. the case page handing over to Create Driver).</summary>
+    public void NavigateTo(Type pageType) => RootNavigation.Navigate(pageType);
+
     private void OnNavigated(NavigationView sender, NavigatedEventArgs args)
     {
         _currentPage = args.Page;

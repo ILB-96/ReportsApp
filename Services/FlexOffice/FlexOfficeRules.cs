@@ -25,12 +25,38 @@ public sealed record FlexDocument(string TypeName, string NiceName, string Stora
     }
 }
 
+/// <param name="CrmAccountLink">The customer's CRM account link (the same one pasted into a case by hand).</param>
+/// <param name="Store">"B2B", "B2C" or "GotoLease-B2B".</param>
 public sealed record FlexSubscription(
     string Id,
     string OrderType,
     DateTime? StartDate,
     DateTime? ExpectedEndDate,
-    IReadOnlyList<FlexDocument> Documents);
+    IReadOnlyList<FlexDocument> Documents,
+    string CrmAccountLink = "",
+    string Store = "",
+    string CustomerName = "")
+{
+    /// <summary>"FlexLease Colmobil by GoTo" → Colmobil; "Basic Lease" → business lease.</summary>
+    public bool? IsColmobil => FlexOfficeRules.IsColmobilOrder(OrderType);
+}
+
+/// <summary>One line of a car's subscription history (<c>api/vehicles/get</c> → <c>subscriptionList</c>).</summary>
+public sealed record FlexVehicleSubscription(
+    string Id,
+    string Store,
+    string OrderType,
+    string Status,
+    DateTime? Start,
+    DateTime? End,
+    DateTime? Delivery,
+    string CustomerName)
+{
+    public bool IsBusiness => !Store.Equals("B2C", StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>A subscription in which this car was with the customer at the fine's time.</summary>
+public sealed record SubscriptionMatch(FlexVehicleSubscription Subscription, VehiclePeriod Period);
 
 /// <summary>One line of the subscription's audit (history).</summary>
 public sealed record FlexAuditEntry(DateTime Time, string Label);
@@ -160,6 +186,31 @@ public static partial class FlexOfficeRules
             .MinBy(s => Math.Abs((s.Document.AddedDate - period.Start).TotalMinutes));
         return withoutPlate is null ? (null, ContractMatch.NotFound) : (withoutPlate, ContractMatch.NoPlateClosestToHandover);
     }
+
+    /// <summary>The car's subscriptions worth checking for a fine: the ones that started by the fine's day.</summary>
+    public static IReadOnlyList<FlexVehicleSubscription> SubscriptionCandidates(
+        IEnumerable<FlexVehicleSubscription> history, DateTime fineTime) =>
+        history
+            .Where(s => (s.Delivery ?? s.Start) is not { } from || from <= fineTime.AddDays(1))
+            .DistinctBy(s => s.Id)
+            .ToList();
+
+    /// <summary>
+    /// The subscriptions whose audit shows this car with the customer at <paramref name="fineTime"/>
+    /// (handover before the fine, no return before it). The audit decides, because the car's history
+    /// often has no return date even for ended subscriptions.
+    /// </summary>
+    public static IReadOnlyList<SubscriptionMatch> MatchSubscriptions(
+        string plate, DateTime fineTime,
+        IEnumerable<(FlexVehicleSubscription Subscription, IReadOnlyList<FlexAuditEntry> Audit)> checkedSubscriptions) =>
+        checkedSubscriptions
+            .Select(c => (c.Subscription, Period: PeriodFor(plate, c.Audit, fineTime)))
+            .Where(c => c.Period is not null && c.Period.Contains(fineTime))
+            .Select(c => new SubscriptionMatch(c.Subscription, c.Period!))
+            .ToList();
+
+    public static bool? IsColmobilOrder(string? orderType) =>
+        string.IsNullOrWhiteSpace(orderType) ? null : orderType.Contains("Colmobil", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Plates written like "358-43-004" or "35843004" in a PDF's text.</summary>
     public static IReadOnlyList<string> FindPlates(string text) =>

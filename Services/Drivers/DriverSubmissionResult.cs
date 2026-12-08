@@ -21,4 +21,16 @@ public sealed class DriverSubmissionResult
 
     /// <summary>The automatic upload of the license/passport and contract to Betterway (null when not attempted).</summary>
     public Reports.Services.BetterwayApi.BetterwayUploadResult? BetterwayUpload { get; init; }
+
+    /// <summary>The driver contract(s) planned in Betterway, the one holding the fine first (empty = none sent).</summary>
+    public IReadOnlyList<DriverContractPiece> ContractPieces { get; init; } = [];
+
+    /// <summary>Contracts beyond the first, for the rest of the period in the car's other ranges.</summary>
+    public IReadOnlyList<ExtraDriverContract> ExtraContracts { get; init; } = [];
 }
+
+/// <summary>An extra driver contract: whether Betterway created it, and the contract file upload to it.</summary>
+public sealed record ExtraDriverContract(
+    DriverContractPiece Piece,
+    bool Created,
+    Reports.Services.BetterwayApi.BetterwayUploadStatus Upload = Reports.Services.BetterwayApi.BetterwayUploadStatus.NoFile);

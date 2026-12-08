@@ -5,6 +5,7 @@ using Reports.Services.BetterwayApi;
 using Reports.Services.ChromeSync;
 using Reports.Services.Crm;
 using Reports.Services.Drivers;
+using Reports.Services.Reservation;
 using Reports.Services.UI;
 using Reports.ViewModels;
 
@@ -57,18 +58,36 @@ public partial class CreateDriverPage : Page
         var refetchLoadedCase = View.CurrentStep == DriverFormViewModel.DriverStep && View.FetchedUrl.Length > 0;
         if (!refetchLoadedCase && !FocusHelper.ValidateAndFocus(this, View, DriverFormViewModel.UrlStep)) return;
 
+        var request = refetchLoadedCase ? View.ToDraftRequest(View.FetchedUrl) : View.ToDraftRequest();
+        // Only the search button on the driver step re-fetches by a typed ID; a fresh fetch from
+        // step 1 must not reuse the previous run's ID.
+        var manualDriverId = View.CurrentStep == DriverFormViewModel.DriverStep ? View.DriverId.Trim() : "";
+        await FetchAsync(request, manualDriverId, preloaded: null);
+    }
+
+    /// <summary>
+    /// Called by the case page right after it created a case whose driver isn't in Betterway yet:
+    /// fills the form from that case (the draft it already loaded) and stops on the driver step for review.
+    /// </summary>
+    public Task LoadFromCaseAsync(string caseUrl, CreateDriverDraft draft, ReservationReceipt? reservation)
+    {
+        View.ClearFields();
+        View.Url = caseUrl;
+        GoTo(DriverFormViewModel.UrlStep);
+        return FetchAsync(View.ToDraftRequest(), manualDriverId: "", preloaded: (draft, reservation));
+    }
+
+    private async Task FetchAsync(CreateDriverRequest request, string manualDriverId,
+        (CreateDriverDraft Draft, ReservationReceipt? Reservation)? preloaded)
+    {
+        if (_isFetching) return;
         _isFetching = true;
         try
         {
             using var scope = Loading.BeginScope(UiText.FetchingDriver, UiText.MayTakeSeconds, cancelable: true);
             var ct = scope.Token;
 
-            var request = refetchLoadedCase ? View.ToDraftRequest(View.FetchedUrl) : View.ToDraftRequest();
-            // Only the search button on the driver step re-fetches by a typed ID; a fresh fetch from
-            // step 1 must not reuse the previous run's ID.
-            var manualDriverId = View.CurrentStep == DriverFormViewModel.DriverStep ? View.DriverId.Trim() : "";
-
-            var (draft, reservation) = await _lookup.LoadDraftAsync(request, ct);
+            var (draft, reservation) = preloaded ?? await _lookup.LoadDraftAsync(request, ct);
 
             View.ClearFields(keepUrl: true);
             View.FillFromReservation(reservation);
@@ -122,18 +141,29 @@ public partial class CreateDriverPage : Page
         {
             if (!await _lookup.DownloadFlexFilesAsync(View, () => Loading.BeginScope(UiText.DownloadingFlexFiles, UiText.MayTakeSeconds)))
                 return;
-            using var scope = Loading.BeginScope(UiText.CreatingDriver, UiText.MayTakeSeconds);
+            DriverSubmissionResult result;
+            using (Loading.BeginScope(UiText.CreatingDriver, UiText.MayTakeSeconds))
+            {
+                var brand = View.BrandForSubmit(() => _brandResolver.ServiceTypeFromUrl(View.Url));
+                result = await _driverSubmissionService.SubmitAsync(View.ToSubmission(brand), View.ToReservation(brand));
+            }
 
-            var brand = View.BrandForSubmit(() => _brandResolver.ServiceTypeFromUrl(View.Url));
-            var result = await _driverSubmissionService.SubmitAsync(View.ToSubmission(brand), View.ToReservation(brand));
+            if (!DriverResultMessages.IsSuccess(result))
+            {
+                // Betterway refused: keep everything as it is so the user can fix and send again.
+                await _notifications.AlertAsync(UiText.DriverNotCreatedTitle, DriverResultMessages.RejectionMessage(result));
+                return;
+            }
 
             DriverResultMessages.Report(_notifications, result, UiText.DriverCreated);
-
-            if (DriverResultMessages.IsSuccess(result))
-            {
-                View.ClearFields();
-                GoTo(DriverFormViewModel.UrlStep);
-            }
+            View.ClearFields();
+            GoTo(DriverFormViewModel.UrlStep);
+        }
+        catch (UserFacingException ex)
+        {
+            // A known reason (dates outside the car's contract, a missing field, …): popup, stay on this step.
+            AppLog.Info($"Driver not created: {ex.Message}");
+            await _notifications.AlertAsync(UiText.DriverNotCreatedTitle, ex.Message);
         }
         catch (Exception ex)
         {

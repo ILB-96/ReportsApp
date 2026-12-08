@@ -1,11 +1,14 @@
 using System.Windows;
 using System.Windows.Controls;
 using Reports.Resources;
+using Reports.Services.BetterwayApi;
 using Reports.Services.ChromeSync;
 using Reports.Services.Crm;
+using Reports.Services.Drivers;
 using Reports.Services.FlexOffice;
 using Reports.Services.Incident;
 using Reports.Services.UI;
+using Reports.Tabs.CreateDriver;
 
 namespace Reports.Tabs.CreateIncident;
 
@@ -17,6 +20,9 @@ public partial class CreateIncident : Page
     private readonly INotificationService _notifications;
     private readonly ICaseSourceResolver _sourceResolver;
     private readonly IFlexOfficeClient _flexOffice;
+    private readonly DriverLookupFlow _driverLookup;
+    private readonly IBetterwayDriverSearch _driverSearch;
+    private readonly CreateDriverPage _driverPage;
 
     public ChromeSyncStore SyncStore { get; }
     public IReadOnlyList<string> ServiceTypes { get; }
@@ -29,7 +35,10 @@ public partial class CreateIncident : Page
         IIncidentSubmissionService incidentSubmissionService,
         INotificationService notifications,
         ICaseSourceResolver sourceResolver,
-        IFlexOfficeClient flexOffice)
+        IFlexOfficeClient flexOffice,
+        DriverLookupFlow driverLookup,
+        IBetterwayDriverSearch driverSearch,
+        CreateDriverPage driverPage)
     {
         InitializeComponent();
 
@@ -38,6 +47,9 @@ public partial class CreateIncident : Page
         _notifications = notifications;
         _sourceResolver = sourceResolver;
         _flexOffice = flexOffice;
+        _driverLookup = driverLookup;
+        _driverSearch = driverSearch;
+        _driverPage = driverPage;
         ServiceTypes = brandResolver.ServiceTypes;
         _brandResolver = brandResolver;
         SyncStore = syncStore;
@@ -55,6 +67,18 @@ public partial class CreateIncident : Page
             var ct = scope.Token;
 
             var request = View.ToDraftRequest();
+
+            // No CRM link: the customer is found in FlexOffice by the car and the fine's time, and the
+            // subscription's own CRM link is used. A pasted link always wins.
+            (FlexSubscriptionTab Tab, bool FoundByLookup)? foundInFlex = null;
+            if (string.IsNullOrWhiteSpace(request.Url))
+            {
+                var (tab, foundByLookup, crmLink) = await FindCustomerInFlexOfficeAsync(request.Data, ct);
+                foundInFlex = (tab, foundByLookup);
+                request = new CreateIncidentView.IncidentRequestData { Url = crmLink, Data = request.Data };
+                View.Url = crmLink;
+            }
+
             var draft = await _incidentDraftService.LoadDraftAsync(request, ct);
             ct.ThrowIfCancellationRequested();
 
@@ -64,7 +88,11 @@ public partial class CreateIncident : Page
             View.DropFlexOffice();   // nothing from a previous case's subscription may carry over
             View.FillFromDraft(draft);
             View.RememberFetch(request.Url, _brandResolver.ServiceTypeFromUrl(request.Url));
-            await ApplySourceAsync();
+            View.CustomerName = await _incidentDraftService.GetCustomerNameAsync(request.Url, View.AccountId, ct);
+            if (foundInFlex is { } found)
+                ApplySubscription(found.Tab, found.FoundByLookup);
+            else
+                await ApplySourceAsync(ct);
             GoTo(1);
         }
         catch (Exception ex)
@@ -73,33 +101,71 @@ public partial class CreateIncident : Page
         }
     }
 
-    /// <summary>FlexOffice or back office? Fills the subscription fields when it's a FlexOffice case.</summary>
-    private async Task ApplySourceAsync()
+    /// <summary>
+    /// Only the fine text was given: finds the subscription in which this car was with a customer at the
+    /// fine's time and returns its CRM account link. Throws a Hebrew message when that isn't possible.
+    /// </summary>
+    private async Task<(FlexSubscriptionTab Tab, bool FoundByLookup, string CrmLink)> FindCustomerInFlexOfficeAsync(
+        string data, CancellationToken ct)
     {
-        var decision = _sourceResolver.Resolve(View.ReservationNumber, View.CarLicense);
-        var subscription = decision.Source.Subscription;
+        var fine = _incidentDraftService.ParseFine(data);
+        if (string.IsNullOrWhiteSpace(fine.VehiclePlateNumber))
+            throw new UserFacingException("לא נמצאו פרטי דוח בטקסט שהודבק. בדוק את הטקסט ונסה שוב.");
 
-        if (decision.Candidates.Count > 1)
-        {
-            var labels = decision.Candidates
-                .Select(s => UiText.FlexSubscriptionChoice(CaseSource.ShortId(s), s.IsColmobil))
-                .ToList();
-            var picked = await _notifications.PickAsync(UiText.PickFlexSubscriptionTitle, labels);
-            subscription = picked is int i ? decision.Candidates[i] : null;
-        }
+        var decision = await _sourceResolver.ResolveAsync(null, fine.VehiclePlateNumber, FineTimeInIsrael(fine.ExecutionDate), ct);
+        var tab = await ChooseSubscriptionAsync(decision);
+        if (tab is null)
+            throw new UserFacingException(decision.LookupProblem ?? UiText.NoFlexSubscriptionForFine);
+
+        var subscription = await _flexOffice.GetSubscriptionAsync(tab.SubscriptionId, ct);
+        if (!Uri.TryCreate(subscription.CrmAccountLink, UriKind.Absolute, out var link) ||
+            !link.Host.EndsWith(".crm4.dynamics.com", StringComparison.OrdinalIgnoreCase))
+            throw new UserFacingException(UiText.FlexSubscriptionHasNoCrmLink);
+
+        AppLog.Info($"Case customer from FlexOffice subscription {CaseSource.ShortId(tab)} (by lookup: {decision.FoundByLookup}).");
+        return (tab, decision.FoundByLookup, link.ToString());
+    }
+
+    /// <summary>FlexOffice or back office? Fills the subscription fields when it's a FlexOffice case.</summary>
+    private async Task ApplySourceAsync(CancellationToken ct)
+    {
+        var decision = await _sourceResolver.ResolveAsync(View.ReservationNumber, View.CarLicense, FineTimeInIsrael(View.ExecutionDate), ct);
+        var subscription = await ChooseSubscriptionAsync(decision);
 
         if (subscription is not null)
-        {
-            var filled = View.ApplyFlexOffice(subscription);
-            _notifications.Info(UiText.FlexOfficeApplied(CaseSource.ShortId(subscription), filled));
-            if (subscription.IsColmobil is null)
-                _notifications.Info(UiText.FlexHeaderUnknown);
-        }
+            ApplySubscription(subscription, decision.FoundByLookup);
+        else if (decision.LookupProblem is { } problem)
+            _notifications.Info(problem);
         else if (decision.Source.Kind == CaseSourceKind.None && decision.UnmatchedFlexTabs > 0)
-        {
             _notifications.Info(UiText.FlexTabsNotMatched);
-        }
     }
+
+    /// <summary>The decided subscription, or the one the user picks when there are several (null if none).</summary>
+    private async Task<FlexSubscriptionTab?> ChooseSubscriptionAsync(CaseSourceDecision decision)
+    {
+        if (decision.Candidates.Count == 0) return decision.Source.Subscription;
+
+        var labels = decision.Candidates.Select(UiText.FlexSubscriptionChoice).ToList();
+        var picked = await _notifications.PickAsync(
+            decision.FoundByLookup ? UiText.PickFlexLookupTitle : UiText.PickFlexSubscriptionTitle, labels);
+        return picked is int i ? decision.Candidates[i] : null;
+    }
+
+    private void ApplySubscription(FlexSubscriptionTab subscription, bool foundByLookup)
+    {
+        var filled = View.ApplyFlexOffice(subscription);
+        if (foundByLookup) _notifications.Info(UiText.FlexFoundByLookup(CaseSource.ShortId(subscription)));
+        _notifications.Info(UiText.FlexOfficeApplied(CaseSource.ShortId(subscription), filled));
+        if (subscription.IsColmobil is null)
+            _notifications.Info(UiText.FlexHeaderUnknown);
+    }
+
+    /// <summary>The fine's time (stored as UTC "…Z") in Israel time, as FlexOffice keeps it.</summary>
+    private static DateTime? FineTimeInIsrael(string executionDateUtc) =>
+        DateTime.TryParse(executionDateUtc, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var utc)
+            ? FlexOfficeRules.UtcToIsrael(utc)
+            : null;
 
     /// <summary>
     /// For a FlexOffice case: warns (and lets the user still send) when the fine's date is outside the
@@ -108,11 +174,8 @@ public partial class CreateIncident : Page
     private async Task<bool> ConfirmFineInFlexPeriodAsync()
     {
         if (View.Source is not { Kind: CaseSourceKind.FlexOffice, Subscription: { } subscription }) return true;
-        if (!DateTime.TryParse(View.ExecutionDate, System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var utc))
-            return true;
+        if (FineTimeInIsrael(View.ExecutionDate) is not { } fineTime) return true;
 
-        var fineTime = FlexOfficeRules.UtcToIsrael(utc);
         VehiclePeriod? period;
         try
         {
@@ -173,19 +236,59 @@ public partial class CreateIncident : Page
 
         try
         {
+            string? caseUrl;
             using (Loading.BeginScope(UiText.CreatingCase, UiText.MayTakeSeconds))
             {
-                await _incidentSubmissionService.SubmitAsync(View.ToSubmission(reasonId), View.ToSubmitRequest());
+                caseUrl = await _incidentSubmissionService.SubmitAsync(View.ToSubmission(reasonId), View.ToSubmitRequest());
             }
 
             View.Clear();
             FocusHelper.FocusFirstInputLater(this);
             _notifications.Success(UiText.CaseCreated);
+
+            if (caseUrl is not null) await PrepareDriverAsync(caseUrl);
         }
         catch (Exception ex)
         {
             _notifications.Error(ex, UiText.SubmitFailed);
         }
+    }
+
+    /// <summary>
+    /// After the case: when no Betterway driver has the customer's phone, opens Create Driver filled from the
+    /// new case (for review; nothing is created). The case already exists, so a problem here is only a warning.
+    /// </summary>
+    private async Task PrepareDriverAsync(string caseUrl)
+    {
+        CreateDriverDraft draft;
+        Services.Reservation.ReservationReceipt? reservation;
+        try
+        {
+            using (Loading.BeginScope(UiText.CheckingDriverInBetterway, UiText.MayTakeSeconds))
+            {
+                (draft, reservation) = await _driverLookup.LoadDraftAsync(new CreateDriverRequest { Url = caseUrl });
+
+                if (!string.IsNullOrWhiteSpace(draft.Phone))
+                {
+                    var existing = await _driverSearch.SearchAllProfilesAsync(draft.Phone.Trim());
+                    if (existing.AllHits.Count > 0)
+                    {
+                        _notifications.Info(UiText.DriverAlreadyInBetterway(string.Join(", ", existing.ProfilesWithMatch)));
+                        return;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(ex, "Preparing the driver after the case");
+            _notifications.Warning(UiText.DriverPrepFailed);
+            return;
+        }
+
+        (Application.Current.MainWindow as MainWindow)?.NavigateTo(typeof(CreateDriverPage));
+        await _driverPage.LoadFromCaseAsync(caseUrl, draft, reservation);
+        _notifications.Info(UiText.DriverFormReady);
     }
 
     private void PreviousPage_Click(object sender, RoutedEventArgs e) => GoTo(0);

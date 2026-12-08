@@ -29,14 +29,14 @@
                 </Grid.RowDefinitions>
                 <TextBlock Grid.ColumnSpan="2" Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/>
 
-                <TextBlock Grid.Row="1" Style="{StaticResource GridLabelStyle}"><Run Text="קישור ללקוח ב-CRM"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
+                <TextBlock Grid.Row="1" Style="{StaticResource GridLabelStyle}" Text="קישור ללקוח ב-CRM"/>
                 <controls:FuzzyUrlComboBox Grid.Row="1" Grid.Column="1"
                                            FlowDirection="LeftToRight"
-                                           PlaceholderText="הדבק קישור או בחר לשונית CRM פתוחה ב-Chrome"
+                                           PlaceholderText="ריק = חיפוש הלקוח ב-FlexOffice לפי הרכב וזמן הדוח"
                                            ItemsSource="{Binding SyncStore.TabUrls}"
                                            Text="{Binding View.Url, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
 
-                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Style="{StaticResource FormLabelStyle}" Text="פרטי הדוח (הדבקה מהמקור)"/>
+                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Style="{StaticResource FormLabelStyle}"><Run Text="פרטי הדוח (הדבקה מהמקור)"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
                 <ui:TextBox Grid.Row="3" Grid.ColumnSpan="2"
                             Text="{Binding View.Data, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             PlaceholderText="הדבק כאן את טקסט הדוח כפי שהוא מופיע במקור…"
@@ -77,7 +77,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal"><TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.FetchedCaseText}" Visibility="{Binding View.FetchedCaseVisibility}" ToolTip="{Binding View.FetchedUrl}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" Text="{Binding View.SourceText}" Visibility="{Binding View.SourceVisibility}" ToolTip="{Binding View.Source.Subscription.Url}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="8,0,0,8" Visibility="{Binding View.DismissFlexVisibility}"><Hyperlink Click="DismissFlexOffice_Click" ToolTip="זה לא תיק FlexOffice — הסר את מה שמולא מהמנוי">לא FlexOffice</Hyperlink></TextBlock></StackPanel>
+                <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal"><TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.FetchedCaseText}" Visibility="{Binding View.FetchedCaseVisibility}" ToolTip="{Binding View.FetchedUrl}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.CustomerText}" Visibility="{Binding View.CustomerVisibility}" ToolTip="הלקוח שהקייס ייפתח עליו (לבדיקה בלבד)"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" Text="{Binding View.SourceText}" Visibility="{Binding View.SourceVisibility}" ToolTip="{Binding View.Source.Subscription.Url}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="8,0,0,8" Visibility="{Binding View.DismissFlexVisibility}"><Hyperlink Click="DismissFlexOffice_Click" ToolTip="זה לא תיק FlexOffice — הסר את מה שמולא מהמנוי">לא FlexOffice</Hyperlink></TextBlock></StackPanel>
 
                 <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource GridLabelStyle}" Text="תאריך הדוח"/>
                 <ui:TextBox Grid.Row="1" Grid.Column="1" Text="{Binding View.ExecutionDate, UpdateSourceTrigger=PropertyChanged}"/>

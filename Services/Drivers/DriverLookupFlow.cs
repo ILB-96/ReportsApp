@@ -32,36 +32,39 @@ public sealed class DriverLookupFlow(
     /// happen when the driver is created (<see cref="DownloadFlexFilesAsync"/>). Other pages only get the dates.</param>
     public async Task ApplySourceAsync(DriverFormViewModel view, CancellationToken ct = default, bool planDownloads = false)
     {
-        var decision = sourceResolver.Resolve(view.ReservationNumber, view.CarLicense);
+        // "תאריך סיום חוזה" (ReportEndDate) holds the fine's date and time and stays that way;
+        // it finds the subscription and picks the right handover period.
+        DateTime? fineTime = DateInputParser.TryParse(view.ReportEndDate, out var t) ? t : null;
+
+        var decision = await sourceResolver.ResolveAsync(view.ReservationNumber, view.CarLicense, fineTime, ct);
         view.Source = decision.Source;
 
         var tab = decision.Source.Subscription;
-        if (decision.Candidates.Count > 1)
+        if (decision.Candidates.Count > 0)
         {
-            var labels = decision.Candidates
-                .Select(s => UiText.FlexSubscriptionChoice(CaseSource.ShortId(s), s.IsColmobil))
-                .ToList();
-            var picked = await notifications.PickAsync(UiText.PickFlexSubscriptionTitle, labels);
+            var labels = decision.Candidates.Select(UiText.FlexSubscriptionChoice).ToList();
+            var picked = await notifications.PickAsync(
+                decision.FoundByLookup ? UiText.PickFlexLookupTitle : UiText.PickFlexSubscriptionTitle, labels);
             tab = picked is int i ? decision.Candidates[i] : null;
         }
 
         if (tab is null)
         {
-            if (decision.Source.Kind == CaseSourceKind.None && decision.UnmatchedFlexTabs > 0)
+            if (decision.LookupProblem is { } problem)
+                notifications.Info(problem);
+            else if (decision.Source.Kind == CaseSourceKind.None && decision.UnmatchedFlexTabs > 0)
                 notifications.Info(UiText.FlexTabsNotMatched);
             return;
         }
 
         view.Source = CaseSource.FlexOffice(tab);
+        if (decision.FoundByLookup && decision.Candidates.Count == 0)
+            notifications.Info(UiText.FlexFoundByLookup(CaseSource.ShortId(tab)));
 
         try
         {
             var subscription = await flexOffice.GetSubscriptionAsync(tab.SubscriptionId, ct);
             var audit = await flexOffice.GetAuditAsync(tab.SubscriptionId, ct);
-
-            // "תאריך סיום חוזה" (ReportEndDate) holds the fine's date and time and stays that way;
-            // it picks the right handover period.
-            DateTime? fineTime = DateInputParser.TryParse(view.ReportEndDate, out var t) ? t : null;
 
             var period = FlexOfficeRules.PeriodFor(view.CarLicense, audit, fineTime);
             if (period is null)

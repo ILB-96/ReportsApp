@@ -1,4 +1,4 @@
-namespace Reports.Resources;
+﻿namespace Reports.Resources;
 
 /// <summary>
 /// Every user-facing message in one place, in Hebrew.
@@ -106,6 +106,55 @@ public static class UiText
     public static string SourceBackOffice(string reservation) => $"מקור: Back office · הזמנה {reservation}";
     public const string PickFlexSubscriptionTitle = "כמה מנויי FlexOffice פתוחים מתאימים לרכב — בחר את הנכון";
     public static string FlexSubscriptionChoice(string subscription, bool? isColmobil) => $"מנוי {subscription} · {FlexKind(isColmobil)}";
+
+    /// <summary>Picker line for a subscription: what FinesDesk found by itself, else the open tab's id.</summary>
+    public static string FlexSubscriptionChoice(Reports.Services.ChromeSync.FlexSubscriptionTab s) =>
+        s.Summary ?? FlexSubscriptionChoice(Reports.Services.FlexOffice.CaseSource.ShortId(s), s.IsColmobil);
+
+    // ---- Finding the subscription by the car and the fine's time ----
+    public static string FlexLookupChoice(string customer, string start, string? end, bool isPrivate) =>
+        $"{(string.IsNullOrWhiteSpace(customer) ? "לקוח לא ידוע" : customer)} · {start} – {end ?? "עדיין אצל הלקוח"}{(isPrivate ? " · לקוח פרטי (B2C)" : "")}";
+    public const string PickFlexLookupTitle = "הרכב היה אצל יותר מלקוח אחד (או אצל לקוח פרטי) בזמן הדוח — בחר את המנוי הנכון";
+    public const string FindingFlexSubscription = "מחפש את המנוי ב-FlexOffice לפי הרכב וזמן הדוח...";
+    public static string FlexFoundByLookup(string subscription) => $"המנוי נמצא ב-FlexOffice לפי הרכב וזמן הדוח: {subscription}.";
+    public const string NoFlexSubscriptionForFine =
+        "לא נמצא מנוי FlexOffice שבו הרכב היה אצל לקוח בזמן הדוח. הדבק את קישור הלקוח מ-CRM.";
+    public const string FlexSubscriptionHasNoCrmLink = "במנוי FlexOffice אין קישור ללקוח ב-CRM. הדבק את קישור הלקוח ידנית.";
+
+    // ---- Driver refused (popup; the form stays as it is) ----
+    public const string DriverNotCreatedTitle = "הנהג לא נוצר";
+    public const string DriverRejectedOverlap = "ב-Betterway כבר קיים חוזה חופף לנהג ולרכב בתאריכים האלה. בדוק את התאריכים או את החוזה הקיים.";
+    public static string DriverRejected(string betterwayMessage) => $"Betterway סירב ליצור את הנהג: {betterwayMessage}";
+    public static string FineOutsideCarRanges(DateTime fine, string rangeLabel, string ranges) =>
+        $"זמן הדוח ({fine:dd/MM/yyyy HH:mm}) לא נמצא בתוך אף {rangeLabel} של הרכב ב-Betterway ({ranges}), ולכן אי אפשר לפתוח עליו חוזה נהג. בדוק את התאריכים או את הרכב ב-Betterway.";
+
+    /// <summary>The driver contract(s) created when the period had to be cut to the car's ranges (empty when it wasn't).</summary>
+    public static string DriverContractPieces(Reports.Services.Drivers.DriverSubmissionResult r)
+    {
+        var first = r.ContractPieces[0];
+        if (r.ExtraContracts.Count == 0)
+            return $"החוזה ב-Betterway: {first}.";
+
+        var extras = r.ExtraContracts.Select(c => !c.Created
+            ? $"{c.Piece} לא נוצר, צור ידנית"
+            : c.Upload switch
+            {
+                Reports.Services.BetterwayApi.BetterwayUploadStatus.Uploaded => $"{c.Piece} נוצר והחוזה הועלה",
+                Reports.Services.BetterwayApi.BetterwayUploadStatus.AlreadyThere => $"{c.Piece} נוצר",
+                Reports.Services.BetterwayApi.BetterwayUploadStatus.NoFile => $"{c.Piece} נוצר",
+                _ => $"{c.Piece} נוצר, העלה את contract.pdf ידנית",
+            });
+        return $"התקופה פוצלה לפי טווחי הרכב: חוזה הדוח {first}; חוזים נוספים: {string.Join("; ", extras)}.";
+    }
+
+    public static string CarRangeUnavailable(string plate, int status) =>
+        $"לא ניתן לבדוק את טווח התאריכים של הרכב {plate} ב-Betterway (HTTP {status}). נסה שוב.";
+
+    // ---- After the case: driver ----
+    public const string CheckingDriverInBetterway = "בודק אם הנהג כבר קיים ב-Betterway...";
+    public static string DriverAlreadyInBetterway(string profiles) => $"הנהג כבר קיים ב-Betterway ({profiles}) — לא צריך ליצור נהג.";
+    public const string DriverFormReady = "הנהג לא קיים ב-Betterway — טופס יצירת הנהג מוכן. בדוק את הפרטים ולחץ על יצירת נהג.";
+    public const string DriverPrepFailed = "הקייס נוצר, אבל לא הצלחתי להכין את טופס הנהג. פתח אותו ידנית עם קישור הקייס.";
     public static string FlexOfficeApplied(string subscription, IReadOnlyList<string> filled) =>
         filled.Count == 0
             ? $"זוהה מנוי FlexOffice {subscription}. השדות כבר היו מלאים ולא שונו."

@@ -26,10 +26,13 @@ public sealed class CreateIncidentView : FormViewModelBase
     private string _executionDate = string.Empty;
     private string _accountId = string.Empty;
     private string _serviceType = string.Empty;
+    private string _customerName = string.Empty;
 
     public CreateIncidentView() : base(2)
     {
-        Rule(0, nameof(Url), () => CheckUrl(Url));
+        // The CRM link may be left empty: FinesDesk then finds the customer in FlexOffice by the car and the fine's time.
+        Rule(0, nameof(Url), () => string.IsNullOrWhiteSpace(Url) ? null : CheckUrl(Url));
+        Rule(0, nameof(Data), () => Required(Data));
         Rule(1, nameof(AccountId), () => Required(AccountId));
         Rule(1, nameof(ReportNumber), () => Required(ReportNumber));
         Rule(1, nameof(CarLicense), () => Required(CarLicense));
@@ -60,6 +63,21 @@ public sealed class CreateIncidentView : FormViewModelBase
     public string ExecutionDate { get => _executionDate; set => SetField(ref _executionDate, value ?? string.Empty); }
     public string AccountId { get => _accountId; set => SetField(ref _accountId, value ?? string.Empty); }
     public string ServiceType { get => _serviceType; set => SetField(ref _serviceType, value ?? string.Empty); }
+
+    /// <summary>The chosen CRM account's name: shown for review only, never sent.</summary>
+    public string CustomerName
+    {
+        get => _customerName;
+        set
+        {
+            if (!SetField(ref _customerName, value ?? string.Empty)) return;
+            OnPropertyChanged(nameof(CustomerText));
+            OnPropertyChanged(nameof(CustomerVisibility));
+        }
+    }
+
+    public string CustomerText => $"לקוח: {CustomerName}";
+    public Visibility CustomerVisibility => CustomerName.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
     public string Municipality
     {
@@ -208,7 +226,7 @@ public sealed class CreateIncidentView : FormViewModelBase
     public void Clear()
     {
         Url = Data = ReportAddress = ReportNumber = ReportReason = ReportCost = Municipality = Description =
-            CarLicense = VehicleId = ReservationNumber = ExecutionDate = AccountId = ServiceType = string.Empty;
+            CarLicense = VehicleId = ReservationNumber = ExecutionDate = AccountId = ServiceType = CustomerName = string.Empty;
         _flexDescription = _flexServiceType = null;
         Source = CaseSource.None;
         ClearErrors();

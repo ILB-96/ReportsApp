@@ -5,7 +5,8 @@ namespace Reports.Services.ChromeSync;
 /// <summary>An open FlexOffice subscription tab, as reported by the Chrome extension.</summary>
 /// <param name="IsColmobil">True when the page header says "FlexLease Colmobil"; null when the page wasn't readable yet.</param>
 /// <param name="Plates">Plate numbers shown on the page, used to match the tab to a fine.</param>
-public sealed record FlexSubscriptionTab(string Url, string SubscriptionId, bool? IsColmobil, IReadOnlyList<string> Plates);
+/// <param name="Summary">Shown in the picker when FinesDesk found the subscription itself (customer, dates).</param>
+public sealed record FlexSubscriptionTab(string Url, string SubscriptionId, bool? IsColmobil, IReadOnlyList<string> Plates, string? Summary = null);
 
 public sealed class ChromeSyncStore
 {

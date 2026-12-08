@@ -43,11 +43,46 @@ public sealed class ContractProfile
     public string? Name { get; set; }
 }
 
+/// <summary>The part of <c>GET api/Vehicles/Mine/{id}</c> that sets the car's allowed dates.</summary>
+public sealed class VehicleDetails
+{
+    /// <summary>"חוזי בעלות" on the car page: the owner's contracts handing the car over.</summary>
+    public List<VehicleRangeEntry>? OwnerContracts { get; set; }
+
+    /// <summary>"בעלות נוכחית": the current owner and its period (an empty end = open).</summary>
+    public VehicleRangeEntry? Ownership { get; set; }
+}
+
+public sealed class VehicleRangeEntry
+{
+    public int Id { get; set; }
+    public DateTime? StartDate { get; set; }
+    public DateTime? EndDate { get; set; }
+}
+
+public enum CarRangeKind
+{
+    /// <summary>The car has ownership contracts: a driver must fit inside one of them.</summary>
+    OwnershipContract,
+    /// <summary>No ownership contract: a driver must fit inside an ownership period (current or past).</summary>
+    Ownership
+}
+
+/// <summary>A period; a null side is open.</summary>
+public sealed record CarRange(DateTime? Start, DateTime? End)
+{
+    public bool Contains(DateTime start, DateTime end) =>
+        (Start is not { } s || start >= s) && (End is not { } e || end <= e);
+
+    public override string ToString() => $"{Start:dd/MM/yyyy}–{(End is { } e ? e.ToString("dd/MM/yyyy") : "open")}";
+}
+
+/// <summary>
+/// The car in Betterway and the dates a driver contract on it must fall within
+/// (no ranges = Betterway gave none, nothing to check).
+/// </summary>
 public sealed record VehicleLookupResult(
     int Id,
     string PlateNumber,
-    bool HasContract,
-    DateTime? ContractStartDate,
-    DateTime? ContractEndDate,
-    DateTime? OwnershipStartDate,
-    DateTime? OwnershipEndDate);
+    CarRangeKind RangeKind,
+    IReadOnlyList<CarRange> Ranges);

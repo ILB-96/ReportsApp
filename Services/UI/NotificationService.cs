@@ -45,6 +45,9 @@ public interface INotificationService
 
     Task<bool> ConfirmAsync(string title, string message, string primaryText = UiText.Ok, string closeText = UiText.Cancel);
 
+    /// <summary>A popup that must be acknowledged (for errors that stop the user on the current page).</summary>
+    Task AlertAsync(string title, string message);
+
     /// <summary>Returns the selected index, or null if the user cancelled.</summary>
     Task<int?> PickAsync(string title, IReadOnlyList<string> items, string primaryText = UiText.Choose);
 
@@ -108,6 +111,21 @@ public sealed partial class NotificationService : INotificationService
 
     public Task<int?> PickAsync(string title, IReadOnlyList<string> items, string primaryText = UiText.Choose) =>
         OnUiAsync(() => PickCoreAsync(title, items, primaryText));
+
+    public Task AlertAsync(string title, string message) =>
+        OnUiAsync(async () =>
+        {
+            var dialog = new ContentDialog
+            {
+                Title = title,
+                Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 },
+                CloseButtonText = UiText.Ok,
+                FlowDirection = FlowDirection.RightToLeft,
+                DefaultButton = ContentDialogButton.Close,
+            };
+            await _dialogs.ShowAsync(dialog, CancellationToken.None);
+            return true;
+        });
 
     public Task<string?> PromptAsync(string title, string message, string initialText = "",
         Func<string, bool>? isValid = null, string primaryText = UiText.Ok) =>

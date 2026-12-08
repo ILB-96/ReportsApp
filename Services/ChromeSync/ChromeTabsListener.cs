@@ -15,20 +15,15 @@ public sealed class ChromeTabsListener(ChromeSyncStore store) : BackgroundServic
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _listener = new HttpListener();
-        _listener.Prefixes.Add("http://127.0.0.1:8765/");
-        try
+        _listener = await StartListenerAsync(stoppingToken);
+        if (_listener is null)
         {
-            _listener.Start();
-        }
-        catch (HttpListenerException ex)
-        {
-            // Usually another FinesDesk window already listens on this port. Keep the app usable
-            // and explain it in the Chrome status chip instead of crashing on startup.
+            // Another FinesDesk copy with an open window holds the port: keep this one usable
+            // and explain it in the Chrome status chip.
             store.ListenerUnavailable = true;
-            Reports.Services.UI.AppLog.Error(ex, "Chrome listener start");
             return;
         }
+        store.ListenerUnavailable = false;
 
         while (!stoppingToken.IsCancellationRequested && _listener.IsListening)
         {
@@ -46,6 +41,17 @@ public sealed class ChromeTabsListener(ChromeSyncStore store) : BackgroundServic
             {
                 try
                 {
+                    // Lets a new FinesDesk find out which process holds the port (only the app name and process id).
+                    if (ctx.Request.HttpMethod == "GET" && ctx.Request.Url?.AbsolutePath == AppInstances.PingPath)
+                    {
+                        var ping = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { app = AppInstances.AppId, pid = Environment.ProcessId }));
+                        ctx.Response.ContentType = "application/json";
+                        ctx.Response.StatusCode = 200;
+                        await ctx.Response.OutputStream.WriteAsync(ping, stoppingToken);
+                        ctx.Response.Close();
+                        return;
+                    }
+
                     if (ctx.Request.HttpMethod != "POST" || ctx.Request.Url?.AbsolutePath != "/chrome-sync")
                     {
                         ctx.Response.StatusCode = 404;
@@ -95,6 +101,32 @@ public sealed class ChromeTabsListener(ChromeSyncStore store) : BackgroundServic
                     }
                 }
             }, stoppingToken);
+        }
+    }
+
+    /// <summary>
+    /// Starts listening; when the port is taken by a FinesDesk copy that has no window (a leftover that never
+    /// exited), closes that copy and tries again. Returns null when a real, open copy holds the port.
+    /// </summary>
+    private static async Task<HttpListener?> StartListenerAsync(CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var listener = new HttpListener();
+            listener.Prefixes.Add(AppInstances.ListenerPrefix);
+            try
+            {
+                listener.Start();
+                if (attempt > 1) Reports.Services.UI.AppLog.Info($"Chrome listener started (attempt {attempt}).");
+                return listener;
+            }
+            catch (HttpListenerException ex)
+            {
+                listener.Close();
+                Reports.Services.UI.AppLog.Error(ex, $"Chrome listener start (attempt {attempt})");
+                if (attempt >= 3 || !await AppInstances.FreeListenerPortAsync()) return null;
+                await Task.Delay(TimeSpan.FromSeconds(1), ct);
+            }
         }
     }
 

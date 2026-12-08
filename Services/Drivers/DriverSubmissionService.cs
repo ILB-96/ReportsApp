@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
 using System.Windows;
 using DocumentFormat.OpenXml;
@@ -59,13 +59,29 @@ public sealed class DriverSubmissionService(
             ZipCode:            submission.PostalCode);
 
         var result = "";
+        IReadOnlyList<DriverContractPiece> pieces = [];
+        var extraContracts = new List<ExtraDriverContract>();
         if (createDriver)
         {
-            await ValidateSubmission(submission, profile);
+            // The contract may be cut to fit the car's ranges in Betterway: the piece holding the fine first.
+            pieces = await ValidateSubmission(submission, profile, payload, dtReportEndDate);
+            payload = payload with { ContractStartDate = pieces[0].Start, ContractEndDate = pieces[0].End };
             result = await betterwayDriverApi.CreateDriverAsync(payload, profile, ct);
-            var success = !result.Contains("לא נמצא") && !result.Contains("קיים");
-            if (!success)
+            if (DriverResultMessages.IsImportSuccess(result))
             {
+                // The rest of the period, in the car's other ranges: extra contracts; a refusal doesn't undo the first.
+                foreach (var extra in pieces.Skip(1))
+                {
+                    var extraResult = await betterwayDriverApi.CreateDriverAsync(
+                        payload with { ContractStartDate = extra.Start, ContractEndDate = extra.End }, profile, ct);
+                    var created = DriverResultMessages.IsImportSuccess(extraResult);
+                    AppLog.Info($"Extra driver contract {extra}: {(created ? "created" : "refused: " + extraResult)}");
+                    extraContracts.Add(new ExtraDriverContract(extra, created));
+                }
+            }
+            else
+            {
+                AppLog.Info($"Driver import refused by Betterway: {result}");
                 return new DriverSubmissionResult
                 {
                     ResponseBody = result,
@@ -152,6 +168,15 @@ public sealed class DriverSubmissionService(
             upload = await documentUpload.UploadAsync(new BetterwayUploadRequest(
                 profile, submission.DriverId, payload.PlateNumber, payload.ContractStartDate,
                 licenseFiles, File.Exists(contractFile) ? contractFile : null), ct);
+
+            // The same contract file on each extra contract (the license is already there).
+            for (var i = 0; i < extraContracts.Count; i++)
+            {
+                if (!extraContracts[i].Created || !File.Exists(contractFile)) continue;
+                var extraUpload = await documentUpload.UploadAsync(new BetterwayUploadRequest(
+                    profile, submission.DriverId, payload.PlateNumber, extraContracts[i].Piece.Start, [], contractFile), ct);
+                extraContracts[i] = extraContracts[i] with { Upload = extraUpload.Contract };
+            }
         }
 
         // shellService.OpenDirectory(accountFolder);
@@ -169,6 +194,8 @@ public sealed class DriverSubmissionService(
             ContractMissing = contractMissing,
             MergedParts = mergedParts,
             BetterwayUpload = upload,
+            ContractPieces = pieces,
+            ExtraContracts = extraContracts,
         };
     }
 
@@ -262,7 +289,9 @@ public sealed class DriverSubmissionService(
         var pdfPath = Path.ChangeExtension(docxPath, ".pdf");
         return await pdfExporter.ExportAsync(docxPath, pdfPath, deleteDocx: true, ct);
     }
-    private async Task ValidateSubmission(DriverSubmission submission, BetterwayProfile profile)
+    /// <summary>Checks the form and returns the driver contract(s) to create, the one holding the fine first.</summary>
+    private async Task<IReadOnlyList<DriverContractPiece>> ValidateSubmission(
+        DriverSubmission submission, BetterwayProfile profile, DriverImportPayload payload, DateTime fine)
     {
         if (submission.ReportStartDate == submission.ReportEndDate)
             throw new UserFacingException("תאריך ההתחלה ותאריך הסיום זהים — שנה את טווח החוזה.");
@@ -289,57 +318,31 @@ public sealed class DriverSubmissionService(
         if (!string.IsNullOrWhiteSpace(missing.Key))
             throw new UserFacingException($"חסר שדה: {missing.Key}.");
         
-        var start = ParseReportDate(submission.ReportStartDate, "תאריך התחלה");
-        var end   = ParseReportDate(submission.ReportEndDate,   "תאריך סיום");
+        ParseReportDate(submission.ReportStartDate, "תאריך התחלה");
+        ParseReportDate(submission.ReportEndDate,   "תאריך סיום");
+        // Check exactly the dates Betterway will get (the end is the later of the contract end and the fine).
+        var start = payload.ContractStartDate;
+        var end   = payload.ContractEndDate;
         if (start > end)
-            throw new InvalidOperationException("תאריך ההתחלה מאוחר מתאריך הסיום.");
+            throw new UserFacingException("תאריך ההתחלה מאוחר מתאריך הסיום.");
         
         var vehicle = await betterwayVehicleSearch.FindByPlateAsync(profile, NormalizePlate(submission.CarLicense));
         if (vehicle is null)
             throw new UserFacingException($"הרכב {submission.CarLicense} לא נמצא ב-Betterway.");
         
-        DateTime? rangeStart;
-        DateTime? rangeEnd;
-        string rangeLabel;
+        // Betterway refuses a driver contract that isn't fully inside one of the car's ranges: its ownership
+        // contracts when it has any, otherwise its ownership periods (current and past). Ranges are never joined;
+        // the period is cut at their edges. Nothing has been sent yet, so a problem stops here with the reason.
+        var rangeLabel = vehicle.RangeKind == CarRangeKind.OwnershipContract ? "חוזה בעלות" : "תקופת בעלות";
+        var rangeText = vehicle.Ranges.Count == 0 ? "none given" : string.Join(", ", vehicle.Ranges);
 
-        if (vehicle.HasContract)
-        {
-            rangeStart = vehicle.ContractStartDate;
-            rangeEnd   = vehicle.ContractEndDate;
-            rangeLabel = "החוזה";
-        }
-        else
-        {
-            rangeStart = vehicle.OwnershipStartDate;
-            rangeEnd   = vehicle.OwnershipEndDate;   // may be null = open-ended
-            rangeLabel = "הבעלות";
-        }
+        var pieces = DriverContractPlanner.Plan(start, end, fine, vehicle.Ranges);
+        AppLog.Info($"Car range for {vehicle.PlateNumber}: {vehicle.RangeKind} {rangeText}; driver {start:dd/MM/yyyy HH:mm}–{end:dd/MM/yyyy HH:mm}, " +
+                    $"fine {fine:dd/MM/yyyy HH:mm} → {(pieces is null ? "no range holds the fine" : string.Join(", ", pieces))}");
+        if (pieces is not null) return pieces;
 
-        // start must not precede the range start (when a start is known)
-        if (rangeStart is { } rs && start < rs)
-        {
-            var ok = await notifications.ConfirmAsync(
-                "תאריך מחוץ לטווח",
-                $"תאריך ההתחלה ({start:dd/MM/yyyy HH:mm}) לפני תחילת {rangeLabel} ({rs:dd/MM/yyyy}).\nלהמשיך בכל זאת?",
-                "המשך", "חזור לעריכה");
-
-            if (!ok)
-                throw new UserFacingException(
-                    $"תאריך ההתחלה ({start:dd/MM/yyyy HH:mm}) מחוץ לטווח {rangeLabel} (מתחיל {rs:dd/MM/yyyy}).");
-        }
-
-        // end must not exceed the range end — but null end = open, so skip the check
-        if (rangeEnd is { } re && end > re)
-        {
-            var ok = await notifications.ConfirmAsync(
-                "תאריך מחוץ לטווח",
-                $"תאריך הסיום ({end:dd/MM/yyyy HH:mm}) אחרי סיום {rangeLabel} ({re:dd/MM/yyyy}).\nלהמשיך בכל זאת?",
-                "המשך", "חזור לעריכה");
-
-            if (!ok)
-                throw new UserFacingException(
-                    $"תאריך הסיום ({end:dd/MM/yyyy HH:mm}) מחוץ לטווח {rangeLabel} (מסתיים {re:dd/MM/yyyy}).");
-        }
+        var ranges = string.Join(", ", vehicle.Ranges.OrderBy(r => r.Start ?? DateTime.MinValue));
+        throw new UserFacingException(UiText.FineOutsideCarRanges(fine, rangeLabel, ranges));
     }
 
     private static DateTime ParseReportDate(string raw, string fieldLabel)
@@ -347,7 +350,7 @@ public sealed class DriverSubmissionService(
         if (DateInputParser.TryParse(raw, out var result))
             return result;
         
-        throw new InvalidOperationException($"{fieldLabel} בפורמט לא תקין: \"{raw}\".");
+        throw new UserFacingException($"{fieldLabel} בפורמט לא תקין: \"{raw}\".");
         
     }
     
