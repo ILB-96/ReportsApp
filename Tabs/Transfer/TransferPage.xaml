@@ -28,13 +28,13 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource GridLabelStyle}" Text="לפי מספר דוח"/>
-                <ui:TextBox x:Name="ReportIdBox" Grid.Column="1" PlaceholderText="מזהה Betterway או מספר הדוח" KeyDown="ReportIdBox_KeyDown"/>
+                <TextBlock Style="{StaticResource GridLabelStyle}" Margin="0,0,12,0" Text="לפי מספר דוח"/>
+                <ui:TextBox x:Name="ReportIdBox" Grid.Column="1" Height="36" VerticalAlignment="Center" VerticalContentAlignment="Center" PlaceholderText="מזהה Betterway או מספר הדוח" KeyDown="ReportIdBox_KeyDown"/>
                 <CheckBox x:Name="IdCreateCase" Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" Content="פתח גם קייס ב-CRM"/>
-                <ui:Button Grid.Column="3" Margin="12,0,0,0" Content="פתח" Style="{StaticResource PrimaryActionButtonStyle}" MinWidth="90" Click="OpenById_Click"/>
+                <ui:Button Grid.Column="3" Margin="12,0,0,0" Height="36" VerticalAlignment="Center" Content="פתח" Style="{StaticResource PrimaryActionButtonStyle}" MinWidth="90" Click="OpenById_Click"/>
                 <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock x:Name="EnvironmentText" VerticalAlignment="Center" Margin="0,0,8,0" Opacity="0.75"/>
-                    <ui:Button Content="מפתחות Betterway" Icon="{ui:SymbolIcon Key20}" Appearance="Secondary" Click="Keys_Click"/>
+                    <ui:Button Height="36" VerticalAlignment="Center" Content="מפתחות Betterway" Icon="{ui:SymbolIcon Key20}" Appearance="Secondary" Click="Keys_Click"/>
                 </StackPanel>
             </Grid>
         </ui:Card>
@@ -58,9 +58,9 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Style="{StaticResource SectionTitleStyle}" Margin="0" VerticalAlignment="Center" Text="דוחות שממתינים להסבה"/>
                     <CheckBox x:Name="IncludeRejected" Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Content="כולל דוחות שנדחו" IsChecked="True" Click="Refresh_Click"/>
-                    <ui:Button Grid.Column="2" Margin="12,0,0,0" Icon="{ui:SymbolIcon ArrowClockwise20}" Content="רענן" Appearance="Secondary" Click="Refresh_Click"/>
-                    <ComboBox x:Name="ProfileFilter" Grid.Column="4" Margin="0,0,12,0" MinWidth="150" SelectionChanged="ProfileFilter_SelectionChanged"/>
-                    <ui:TextBox x:Name="FilterBox" Grid.Column="5" PlaceholderText="סינון: רכב, מספר דוח, רשות" TextChanged="Filter_TextChanged"/>
+                    <ui:Button Grid.Column="2" Margin="12,0,0,0" Height="36" VerticalAlignment="Center" Icon="{ui:SymbolIcon ArrowClockwise20}" Content="רענן" Appearance="Secondary" Click="Refresh_Click"/>
+                    <ComboBox x:Name="ProfileFilter" Grid.Column="4" Margin="0,0,12,0" Height="36" VerticalAlignment="Center" VerticalContentAlignment="Center" MinWidth="150" SelectionChanged="ProfileFilter_SelectionChanged"/>
+                    <ui:TextBox x:Name="FilterBox" Grid.Column="5" Height="36" VerticalAlignment="Center" VerticalContentAlignment="Center" PlaceholderText="סינון: רכב, מספר דוח, רשות" TextChanged="Filter_TextChanged"/>
                 </Grid>
 
                 <ListView x:Name="ReportList" Grid.Row="1" SelectionMode="Multiple" MinHeight="200"
@@ -104,7 +104,7 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="CountText" VerticalAlignment="Center" Opacity="0.75"/>
                     <CheckBox x:Name="ListCreateCase" Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center" IsChecked="True" Content="פתח קייס ב-CRM לכל דוח"/>
-                    <ui:Button x:Name="StartButton" Grid.Column="2" Content="התחל עם הנבחרים" IsEnabled="False"
+                    <ui:Button x:Name="StartButton" Grid.Column="2" Margin="0" Height="36" VerticalAlignment="Center" Content="התחל עם הנבחרים" IsEnabled="False"
                                Style="{StaticResource PrimaryActionButtonStyle}" MinWidth="200" Click="Start_Click"/>
                 </Grid>
             </Grid>
