@@ -26,6 +26,9 @@ public sealed class ExternalReport
     public string DateText => DateTaken.ToString("dd/MM/yyyy HH:mm");
     public string AmountText => $"₪{OriginalAmount:0.##}";
     public string RejectedText => WasRejected ? "נדחה" : "";
+
+    /// <summary>The reason on one line (some municipalities send a whole paragraph).</summary>
+    public string CauseText => string.Join(" ", (Cause ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }
 
 internal sealed class AwaitingReportsResponse

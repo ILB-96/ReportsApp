@@ -84,6 +84,7 @@
                             <GridViewColumn Header="רשות" Width="130" DisplayMemberBinding="{Binding Municipality}"/>
                             <GridViewColumn Header="סכום" Width="80" DisplayMemberBinding="{Binding AmountText}"/>
                             <GridViewColumn Header="" Width="60" DisplayMemberBinding="{Binding RejectedText}"/>
+                            <GridViewColumn Header="סיבה" Width="260" DisplayMemberBinding="{Binding CauseText}"/>
                             <GridViewColumn Header="כתובת" Width="300" DisplayMemberBinding="{Binding Address}"/>
                         </GridView>
                     </ListView.View>

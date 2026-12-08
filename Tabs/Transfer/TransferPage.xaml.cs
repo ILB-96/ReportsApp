@@ -122,11 +122,24 @@ public partial class TransferPage : Page
         item.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
         ReportList.ItemContainerStyle = item;
 
+        // Hovering a cell shows its whole value, wrapped (the reason as Betterway wrote it).
+        var tip = new Style(typeof(ToolTip), TryFindResource(typeof(ToolTip)) as Style);
+        var tipText = new FrameworkElementFactory(typeof(TextBlock));
+        tipText.SetBinding(TextBlock.TextProperty, new Binding());
+        tipText.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+        tipText.SetValue(MaxWidthProperty, 450.0);
+        tip.Setters.Add(new Setter(ContentControl.ContentTemplateProperty, new DataTemplate { VisualTree = tipText }));
+        ReportList.Resources[typeof(ToolTip)] = tip;
+
         foreach (var column in grid.Columns)
         {
-            if (column.DisplayMemberBinding is not { } binding) continue;
+            if (column.DisplayMemberBinding is not Binding binding) continue;
             var text = new FrameworkElementFactory(typeof(TextBlock));
             text.SetBinding(TextBlock.TextProperty, binding);
+            if (binding.Path.Path == nameof(ExternalReport.CauseText))
+                text.SetBinding(ToolTipProperty, new Binding(nameof(ExternalReport.Cause)));
+            else if (binding.Path.Path == nameof(ExternalReport.Address))
+                text.SetBinding(ToolTipProperty, binding);
             text.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Center);
             text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
             column.DisplayMemberBinding = null;
