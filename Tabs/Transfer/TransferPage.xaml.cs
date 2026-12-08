@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
 using Reports.Services.BetterwayExternal;
 using Reports.Services.Transfer;
 using Reports.Services.UI;
@@ -21,7 +23,9 @@ public partial class TransferPage : Page
     private readonly TransferFlow _flow;
     private readonly INotificationService _notifications;
     private List<ExternalReport> _all = [];
+    private List<BetterwayAccount?> _profiles = [];
     private bool _loadedOnce;
+    private HwndSource? _hwnd;
 
     public TransferPage(
         IBetterwayExternalClient betterway,
@@ -37,14 +41,19 @@ public partial class TransferPage : Page
         _flow = flow;
         _notifications = notifications;
 
+        CenterColumns();
+        FillProfiles();
+
         Loaded += async (_, _) =>
         {
             ShowEnvironment();
+            HookHorizontalWheel();
             if (_loadedOnce) return;
             _loadedOnce = true;
             if (_keys.ConfiguredAccounts().Count > 0) await RefreshAsync();
             else CountText.Text = "אין מפתחות Betterway. לחץ על \"מפתחות Betterway\" כדי להוסיף.";
         };
+        Unloaded += (_, _) => UnhookHorizontalWheel();
     }
 
     public async Task RefreshAsync()
@@ -73,13 +82,103 @@ public partial class TransferPage : Page
     {
         if (ReportList.ItemsSource is null) return;
         var text = FilterBox.Text.Trim();
+        var profile = ProfileFilter.SelectedIndex > 0 && ProfileFilter.SelectedIndex < _profiles.Count
+            ? _profiles[ProfileFilter.SelectedIndex]
+            : null;
         var view = CollectionViewSource.GetDefaultView(ReportList.ItemsSource);
-        view.Filter = text.Length == 0
+        view.Filter = text.Length == 0 && profile is null
             ? null
             : o => o is ExternalReport r &&
-                   ($"{r.PlateNumber} {r.ReportNumber} {r.Municipality} {r.Address} {r.AccountName} {r.Id}")
-                   .Contains(text, StringComparison.OrdinalIgnoreCase);
+                   (profile is null || r.Account == profile) &&
+                   (text.Length == 0 ||
+                    $"{r.PlateNumber} {r.ReportNumber} {r.Municipality} {r.Address} {r.AccountName} {r.Id}"
+                        .Contains(text, StringComparison.OrdinalIgnoreCase));
         UpdateCounts();
+    }
+
+    private void ProfileFilter_SelectionChanged(object sender, SelectionChangedEventArgs e) => ApplyFilter();
+
+    /// <summary>"כל הפרופילים" and every profile that has keys.</summary>
+    private void FillProfiles()
+    {
+        var current = ProfileFilter.SelectedIndex > 0 && ProfileFilter.SelectedIndex < _profiles.Count
+            ? _profiles[ProfileFilter.SelectedIndex]
+            : null;
+        _profiles = [null, .. _keys.ConfiguredAccounts().Select(a => (BetterwayAccount?)a)];
+        ProfileFilter.ItemsSource = _profiles.Select(a => a is { } x ? BetterwayKeyStore.AccountName(x) : "כל הפרופילים").ToList();
+        ProfileFilter.SelectedIndex = Math.Max(0, _profiles.IndexOf(current));
+    }
+
+    /// <summary>Headers and cells centered (DisplayMemberBinding cells can't be aligned, so they become templates).</summary>
+    private void CenterColumns()
+    {
+        if (ReportList.View is not GridView grid) return;
+
+        var header = new Style(typeof(GridViewColumnHeader), TryFindResource(typeof(GridViewColumnHeader)) as Style);
+        header.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Center));
+        grid.ColumnHeaderContainerStyle = header;
+
+        var item = new Style(typeof(ListViewItem), ReportList.ItemContainerStyle ?? TryFindResource(typeof(ListViewItem)) as Style);
+        item.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+        ReportList.ItemContainerStyle = item;
+
+        foreach (var column in grid.Columns)
+        {
+            if (column.DisplayMemberBinding is not { } binding) continue;
+            var text = new FrameworkElementFactory(typeof(TextBlock));
+            text.SetBinding(TextBlock.TextProperty, binding);
+            text.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Center);
+            text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+            column.DisplayMemberBinding = null;
+            column.CellTemplate = new DataTemplate { VisualTree = text };
+        }
+    }
+
+    /// <summary>Shift + wheel scrolls the table sideways.</summary>
+    private void ReportList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) == 0 || ListScroller() is not { } scroller) return;
+        scroller.ScrollToHorizontalOffset(scroller.HorizontalOffset - e.Delta);
+        e.Handled = true;
+    }
+
+    // A tilting wheel or a touchpad's sideways swipe (WM_MOUSEHWHEEL), which WPF doesn't handle itself.
+    private const int WmMouseHWheel = 0x020E;
+
+    private void HookHorizontalWheel()
+    {
+        if (_hwnd is not null || PresentationSource.FromVisual(this) is not HwndSource source) return;
+        _hwnd = source;
+        _hwnd.AddHook(OnWindowMessage);
+    }
+
+    private void UnhookHorizontalWheel()
+    {
+        _hwnd?.RemoveHook(OnWindowMessage);
+        _hwnd = null;
+    }
+
+    private IntPtr OnWindowMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != WmMouseHWheel || !ReportList.IsMouseOver || ListScroller() is not { } scroller) return IntPtr.Zero;
+        var delta = (short)((wParam.ToInt64() >> 16) & 0xFFFF);
+        // Right to left: tilting right moves toward the start of the row.
+        scroller.ScrollToHorizontalOffset(scroller.HorizontalOffset - delta);
+        handled = true;
+        return IntPtr.Zero;
+    }
+
+    private ScrollViewer? ListScroller() => FindChild<ScrollViewer>(ReportList);
+
+    private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T found) return found;
+            if (FindChild<T>(child) is { } deeper) return deeper;
+        }
+        return null;
     }
 
     private void Reports_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateCounts();
@@ -147,6 +246,7 @@ public partial class TransferPage : Page
     {
         if (!await _keysDialog.ShowAsync()) return;
         ShowEnvironment();
+        FillProfiles();
         await RefreshAsync();
     }
 

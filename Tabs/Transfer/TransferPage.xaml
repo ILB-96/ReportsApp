@@ -53,22 +53,26 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="240"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Style="{StaticResource SectionTitleStyle}" Margin="0" VerticalAlignment="Center" Text="דוחות שממתינים להסבה"/>
-                    <CheckBox x:Name="IncludeRejected" Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Content="כולל דוחות שנדחו" Click="Refresh_Click"/>
+                    <CheckBox x:Name="IncludeRejected" Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Content="כולל דוחות שנדחו" IsChecked="True" Click="Refresh_Click"/>
                     <ui:Button Grid.Column="2" Margin="12,0,0,0" Icon="{ui:SymbolIcon ArrowClockwise20}" Content="רענן" Appearance="Secondary" Click="Refresh_Click"/>
-                    <ui:TextBox x:Name="FilterBox" Grid.Column="4" PlaceholderText="סינון: רכב, מספר דוח, רשות" TextChanged="Filter_TextChanged"/>
+                    <ComboBox x:Name="ProfileFilter" Grid.Column="4" Margin="0,0,12,0" MinWidth="150" SelectionChanged="ProfileFilter_SelectionChanged"/>
+                    <ui:TextBox x:Name="FilterBox" Grid.Column="5" PlaceholderText="סינון: רכב, מספר דוח, רשות" TextChanged="Filter_TextChanged"/>
                 </Grid>
 
                 <ListView x:Name="ReportList" Grid.Row="1" SelectionMode="Multiple" MinHeight="200"
+                          ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                          PreviewMouseWheel="ReportList_PreviewMouseWheel"
                           SelectionChanged="Reports_SelectionChanged">
                     <ListView.View>
                         <GridView>
-                            <GridViewColumn Width="64">
+                            <GridViewColumn Width="48">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
-                                        <CheckBox IsHitTestVisible="False" Focusable="False" MinWidth="0" Padding="0"
+                                        <CheckBox IsHitTestVisible="False" Focusable="False" MinWidth="0" Padding="0" HorizontalAlignment="Center"
                                                   IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListViewItem}, Mode=OneWay}"/>
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
