@@ -66,6 +66,7 @@
                 <ListView x:Name="ReportList" Grid.Row="1" SelectionMode="Multiple" MinHeight="200"
                           ScrollViewer.HorizontalScrollBarVisibility="Auto"
                           PreviewMouseWheel="ReportList_PreviewMouseWheel"
+                          PreviewMouseRightButtonDown="ReportList_PreviewMouseRightButtonDown"
                           SelectionChanged="Reports_SelectionChanged">
                     <ListView.View>
                         <GridView>

@@ -147,6 +147,58 @@ public partial class TransferPage : Page
         }
     }
 
+    /// <summary>
+    /// Right-click: copy the cell under the mouse, or its whole row. A click still ticks rows, so the cells
+    /// themselves stay plain text. The right-click doesn't change which rows are ticked.
+    /// </summary>
+    private void ReportList_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (e.OriginalSource is not DependencyObject source) return;
+        if (FindParent<ListViewItem>(source)?.DataContext is not ExternalReport report) return;
+
+        // The reason cell shows one line; copying it gives Betterway's full text.
+        var block = source as TextBlock ?? FindParent<TextBlock>(source);
+        var cell = block?.GetBindingExpression(TextBlock.TextProperty)?.ParentBinding.Path.Path == nameof(ExternalReport.CauseText)
+            ? report.Cause
+            : block?.Text;
+
+        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft, PlacementTarget = ReportList };
+        if (!string.IsNullOrWhiteSpace(cell))
+            menu.Items.Add(CopyItem("העתק", cell));
+        menu.Items.Add(CopyItem("העתק שורה", RowText(report)));
+        menu.IsOpen = true;
+    }
+
+    private MenuItem CopyItem(string header, string text)
+    {
+        var item = new MenuItem { Header = header };
+        item.Click += (_, _) =>
+        {
+            try
+            {
+                Clipboard.SetText(text.Trim());
+                _notifications.Info("הועתק.");
+            }
+            catch (Exception ex)
+            {
+                _notifications.Error(ex, "ההעתקה נכשלה.");
+            }
+        };
+        return item;
+    }
+
+    private static string RowText(ExternalReport r) => string.Join("	",
+        r.AccountName, r.ReportNumber, r.PlateNumber, r.DateText, r.Municipality, r.AmountText, r.RejectedText, r.CauseText, r.Address);
+
+    private static T? FindParent<T>(DependencyObject child) where T : DependencyObject
+    {
+        var current = child is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(child) : LogicalTreeHelper.GetParent(child);
+        while (current is not null and not T)
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(current) : LogicalTreeHelper.GetParent(current);
+        return current as T;
+    }
+
     /// <summary>Shift + wheel scrolls the table sideways.</summary>
     private void ReportList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
