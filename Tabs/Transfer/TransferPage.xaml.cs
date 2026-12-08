@@ -135,7 +135,7 @@ public partial class TransferPage : Page
 
         if (report is null)
         {
-            _notifications.Warning($"הדוח {text} לא נמצא ברשימת הדוחות שממתינים להסבה (כולל נדחו) באף חשבון.");
+            _notifications.Warning($"הדוח {text} לא נמצא ברשימת הדוחות שממתינים להסבה (כולל נדחו) באף פרופיל.");
             return;
         }
 

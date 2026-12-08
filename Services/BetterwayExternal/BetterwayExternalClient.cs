@@ -119,7 +119,7 @@ public sealed class BetterwayExternalClient(HttpClient http, BetterwayKeyStore k
     private HttpRequestMessage NewRequest(HttpMethod method, BetterwayAccount account, string path)
     {
         var key = keys.Get(account)
-                  ?? throw new UserFacingException($"אין מפתח Betterway לחשבון {BetterwayKeyStore.AccountName(account)} ({keys.Environment}).");
+                  ?? throw new UserFacingException($"אין מפתח Betterway לפרופיל {BetterwayKeyStore.AccountName(account)} ({keys.Environment}).");
         var request = new HttpRequestMessage(method, new Uri(keys.BaseAddress, path));
         request.Headers.Add("ApiKey", key.Key);
         request.Headers.Add("ApiSecret", key.Secret);

@@ -32,7 +32,7 @@ public sealed class BetterwayKeyStore(UserSettingsService settings)
 
     public static string AccountName(BetterwayAccount account) => account switch
     {
-        BetterwayAccount.GotoMobility => "גוטו מוביליטי",
+        BetterwayAccount.GotoMobility => "מוביליטי",
         BetterwayAccount.Autotel => "אוטותל",
         BetterwayAccount.Colmobil => "כלמוביל",
         BetterwayAccount.GotoLease => "גוטו ליס",

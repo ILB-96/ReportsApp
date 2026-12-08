@@ -31,7 +31,7 @@ public sealed class BetterwayKeysDialog(IContentDialogService dialogs, Betterway
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         var rows = new List<(BetterwayAccount Account, TextBox Key, PasswordBox Secret, TextBlock State)>();
-        AddRow(grid, 0, new TextBlock { Text = "חשבון", FontWeight = FontWeights.SemiBold },
+        AddRow(grid, 0, new TextBlock { Text = "פרופיל", FontWeight = FontWeights.SemiBold },
             new TextBlock { Text = "ApiKey", FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 0, 0, 4) },
             new TextBlock { Text = "ApiSecret", FontWeight = FontWeights.SemiBold, Margin = new Thickness(8, 0, 0, 4) });
 

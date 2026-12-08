@@ -6,6 +6,7 @@
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
       xmlns:controls="clr-namespace:Reports.Controls"
       FlowDirection="RightToLeft"
+      ScrollViewer.CanContentScroll="False"
       d:DesignHeight="800"
       d:DesignWidth="900"
       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
@@ -64,15 +65,15 @@
                           SelectionChanged="Reports_SelectionChanged">
                     <ListView.View>
                         <GridView>
-                            <GridViewColumn Width="40">
+                            <GridViewColumn Width="64">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
-                                        <CheckBox IsHitTestVisible="False" Focusable="False"
+                                        <CheckBox IsHitTestVisible="False" Focusable="False" MinWidth="0" Padding="0"
                                                   IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListViewItem}, Mode=OneWay}"/>
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="חשבון" Width="110" DisplayMemberBinding="{Binding AccountName}"/>
+                            <GridViewColumn Header="פרופיל" Width="110" DisplayMemberBinding="{Binding AccountName}"/>
                             <GridViewColumn Header="מספר דוח" Width="130" DisplayMemberBinding="{Binding ReportNumber}"/>
                             <GridViewColumn Header="רכב" Width="95" DisplayMemberBinding="{Binding PlateNumber}"/>
                             <GridViewColumn Header="זמן הדוח" Width="130" DisplayMemberBinding="{Binding DateText}"/>
