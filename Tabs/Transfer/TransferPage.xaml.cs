@@ -98,6 +98,28 @@ public partial class TransferPage : Page
 
     private void ProfileFilter_SelectionChanged(object sender, SelectionChangedEventArgs e) => ApplyFilter();
 
+    /// <summary>The check column's header: ticks every fine shown, or clears them when all are ticked.</summary>
+    private void ReportList_HeaderClick(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is not GridViewColumnHeader { Column: { } column } || column != CheckColumn) return;
+        e.Handled = true;
+
+        var shown = ReportList.Items.Cast<object>().ToList();
+        if (shown.Count == 0) return;
+        if (shown.All(ReportList.SelectedItems.Contains))
+            foreach (var item in shown) ReportList.SelectedItems.Remove(item);
+        else
+            foreach (var item in shown.Where(i => !ReportList.SelectedItems.Contains(i))) ReportList.SelectedItems.Add(item);
+    }
+
+    /// <summary>Header box: ticked when every shown fine is, partly when some are.</summary>
+    private void UpdateSelectAllBox()
+    {
+        var shown = ReportList.Items.Cast<object>().ToList();
+        var ticked = shown.Count(ReportList.SelectedItems.Contains);
+        SelectAllBox.IsChecked = ticked == 0 ? false : ticked == shown.Count ? true : null;
+    }
+
     /// <summary>"כל הפרופילים" and every profile that has keys.</summary>
     private void FillProfiles()
     {
@@ -254,6 +276,7 @@ public partial class TransferPage : Page
         var selected = ReportList.SelectedItems.Count;
         if (_all.Count > 0 || ReportList.ItemsSource is not null)
             CountText.Text = $"{_all.Count} דוחות{(shown != _all.Count ? $", מוצגים {shown}" : "")}, נבחרו {selected}";
+        UpdateSelectAllBox();
         StartButton.IsEnabled = selected > 0;
         StartButton.Content = selected > 0 ? $"התחל עם הנבחרים ({selected})" : "התחל עם הנבחרים";
     }

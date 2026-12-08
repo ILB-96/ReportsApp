@@ -67,10 +67,15 @@
                           ScrollViewer.HorizontalScrollBarVisibility="Auto"
                           PreviewMouseWheel="ReportList_PreviewMouseWheel"
                           PreviewMouseRightButtonDown="ReportList_PreviewMouseRightButtonDown"
-                          SelectionChanged="Reports_SelectionChanged">
+                          SelectionChanged="Reports_SelectionChanged"
+                          ButtonBase.Click="ReportList_HeaderClick">
                     <ListView.View>
                         <GridView>
-                            <GridViewColumn Width="48">
+                            <GridViewColumn x:Name="CheckColumn" Width="48">
+                                <GridViewColumn.Header>
+                                    <CheckBox x:Name="SelectAllBox" IsHitTestVisible="False" Focusable="False" MinWidth="0" Padding="0"
+                                              HorizontalAlignment="Center" ToolTip="סמן הכל / בטל הכל"/>
+                                </GridViewColumn.Header>
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <CheckBox IsHitTestVisible="False" Focusable="False" MinWidth="0" Padding="0" HorizontalAlignment="Center"
