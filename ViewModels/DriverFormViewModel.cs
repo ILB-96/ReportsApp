@@ -239,6 +239,29 @@ public abstract class DriverFormViewModel : FormViewModelBase
         Brand = brand,
     };
 
+    /// <summary>
+    /// Takes every shared field from another form (switching between Create Driver and Create Customer),
+    /// including where the data came from, and goes to the same step (as far as this form has it).
+    /// </summary>
+    public void CopyFrom(DriverFormViewModel other)
+    {
+        Url = other.Url; ServiceType = other.ServiceType; ReportStartDate = other.ReportStartDate;
+        ReportEndDate = other.ReportEndDate; CarLicense = other.CarLicense; ReservationNumber = other.ReservationNumber;
+        ReportNumber = other.ReportNumber; AccountFullName = other.AccountFullName; DriverId = other.DriverId;
+        DriverLicense = other.DriverLicense; Email = other.Email; Phone = other.Phone; Address = other.Address;
+        House = other.House; City = other.City; PostalCode = other.PostalCode; CreatedOn = other.CreatedOn;
+        LicenseLink = other.LicenseLink; PassportLink = other.PassportLink; ContractLink = other.ContractLink;
+        CustomerLink = other.CustomerLink; PickupLink = other.PickupLink; ReturnLink = other.ReturnLink;
+        ReservationEndDate = other.ReservationEndDate; OriginType = other.OriginType; CarType = other.CarType;
+        OriginAddress = other.OriginAddress; DistanceKm = other.DistanceKm; ReservationCost = other.ReservationCost;
+        Source = other.Source;
+        PendingFlexDownload = other.PendingFlexDownload;
+        if (other.FetchedUrl.Length > 0) RememberFetch(other.FetchedUrl, other.FetchedBrand);
+        else ForgetFetch();
+        ClearErrors();
+        GoToStep(Math.Min(other.CurrentStep, ReservationStep));
+    }
+
     /// <summary>Clears every field (to "", never null) and any validation errors.</summary>
     public virtual void ClearFields(bool keepUrl = false)
     {

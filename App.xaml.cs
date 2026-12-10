@@ -114,6 +114,7 @@ public partial class App : Application
                 services.AddSingleton<INotificationService>(sp => sp.GetRequiredService<NotificationService>());
                 services.AddSingleton<UserSettingsService>();
                 services.AddSingleton<CreateDriverPage>();
+                services.AddSingleton<DriverCustomerPage>();
                 services.AddSingleton<CreateDeposition>();
                 services.AddSingleton<IDepositionGenerator, DepositionGenerator>();
                 services.AddSingleton<IDepositionSubmissionService, DepositionSubmissionService>();

@@ -103,6 +103,18 @@ public partial class CreateDriverPage : Page
         return FetchAsync(View.ToDraftRequest(), manualDriverId: "", preloaded: (draft, reservation));
     }
 
+    /// <summary>True while a fine from the transfer page is open here.</summary>
+    public bool HoldsFine => _report is not null;
+
+    /// <summary>The details loaded on Create Customer continue here (the switch on "נהג / לקוח").</summary>
+    public void TakeOver(DriverFormViewModel from)
+    {
+        View.ClearFields();
+        View.CopyFrom(from);
+        DocumentList.ItemsSource = null;
+        Preview.Clear();
+    }
+
     /// <summary>
     /// A fine from the Transfer page (website source): the driver is created for it. With a CRM link (the case
     /// just created) the details load right away; without, the user pastes a link or leaves it empty to search

@@ -1,4 +1,5 @@
 using System.Windows;
+using Microsoft.Extensions.DependencyInjection;
 using System.Windows.Controls;
 using Reports.Resources;
 using Reports.Services.BetterwayApi;
@@ -330,7 +331,8 @@ public partial class CreateIncident : Page
             return;
         }
 
-        (Application.Current.MainWindow as MainWindow)?.NavigateTo(typeof(CreateDriverPage));
+        (Application.Current.MainWindow as MainWindow)?.NavigateTo(typeof(DriverCustomerPage));
+        App.Services.GetRequiredService<DriverCustomerPage>().ShowDriver();
         await _driverPage.LoadFromCaseAsync(caseUrl, draft, reservation);
         _notifications.Info(UiText.DriverFormReady);
     }

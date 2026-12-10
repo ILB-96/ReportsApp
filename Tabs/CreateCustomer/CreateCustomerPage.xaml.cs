@@ -57,6 +57,17 @@ public partial class CreateCustomerPage : Page
         DataContext = this;
     }
 
+    /// <summary>True while a fine from the transfer page is open here.</summary>
+    public bool HoldsFine => _report is not null;
+
+    /// <summary>The details loaded on Create Driver continue here (the switch on "נהג / לקוח").</summary>
+    public void TakeOver(DriverFormViewModel from)
+    {
+        View.ClearFields();
+        View.CopyFrom(from);
+        if (!string.IsNullOrWhiteSpace(View.AccountFullName)) View.GuessCustomer();
+    }
+
     /// <summary>
     /// Opens a fine. With a CRM link (e.g. the case just created) the customer is loaded right away; without,
     /// the user pastes a link or leaves it empty to search FlexOffice.

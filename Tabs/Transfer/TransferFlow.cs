@@ -70,10 +70,13 @@ public sealed class TransferFlow(IServiceProvider services, TransferSession sess
     }
 
     /// <summary>Website fines get a driver (contract covering the fine); API fines are transferred to a customer.</summary>
-    private Task OpenTransferPageAsync(ExternalReport report, string? crmLink) =>
-        report.Source == ReportSource.Web
-            ? Show<CreateDriverPage>().ShowReportAsync(report, crmLink)
-            : Show<CreateCustomerPage>().ShowReportAsync(report, crmLink);
+    private Task OpenTransferPageAsync(ExternalReport report, string? crmLink)
+    {
+        var page = Show<DriverCustomerPage>();
+        return report.Source == ReportSource.Web
+            ? page.ShowDriver().ShowReportAsync(report, crmLink)
+            : page.ShowCustomer().ShowReportAsync(report, crmLink);
+    }
 
     private T Show<T>() where T : class
     {
