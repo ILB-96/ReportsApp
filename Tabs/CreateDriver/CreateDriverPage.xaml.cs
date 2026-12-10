@@ -1,12 +1,17 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using Reports.Resources;
 using Reports.Services.BetterwayApi;
+using Reports.Services.BetterwayExternal;
 using Reports.Services.ChromeSync;
 using Reports.Services.Crm;
 using Reports.Services.Drivers;
+using Reports.Services.FlexOffice;
 using Reports.Services.Reservation;
+using Reports.Services.Transfer;
 using Reports.Services.UI;
+using Reports.Tabs.Transfer;
 using Reports.ViewModels;
 
 namespace Reports.Tabs.CreateDriver;
@@ -18,7 +23,14 @@ public partial class CreateDriverPage : Page
     private readonly IDriverSubmissionService _driverSubmissionService;
     private readonly IBetterwayClientSearch _betterwayClientSearch;
     private readonly INotificationService _notifications;
+    private readonly FlexCustomerFinder _finder;
+    private readonly TransferSession _session;
+    private readonly TransferFlow _flow;
     private bool _isFetching;
+    private bool _isPreparing;
+
+    /// <summary>The Betterway fine this driver is created for (a queue from the Transfer page), or null.</summary>
+    private ExternalReport? _report;
 
     public ChromeSyncStore SyncStore { get; }
     public IReadOnlyList<string> ServiceTypes { get; }
@@ -30,7 +42,10 @@ public partial class CreateDriverPage : Page
         DriverLookupFlow lookup,
         IDriverSubmissionService driverSubmissionService,
         IBetterwayClientSearch betterwayClientSearch,
-        INotificationService notifications)
+        INotificationService notifications,
+        FlexCustomerFinder finder,
+        TransferSession session,
+        TransferFlow flow)
     {
         InitializeComponent();
 
@@ -39,6 +54,9 @@ public partial class CreateDriverPage : Page
         _driverSubmissionService = driverSubmissionService;
         _betterwayClientSearch = betterwayClientSearch;
         _notifications = notifications;
+        _finder = finder;
+        _session = session;
+        _flow = flow;
 
         ServiceTypes = _brandResolver.ServiceTypes;
         SyncStore = syncStore;
@@ -53,6 +71,12 @@ public partial class CreateDriverPage : Page
     private async void Submit_Click(object sender, RoutedEventArgs e)
     {
         if (_isFetching) return;
+        // A fine from the Transfer page with no link: the customer is found in FlexOffice (car + fine time).
+        if (_report is not null && View.CurrentStep == DriverFormViewModel.UrlStep && View.Url.Trim().Length == 0)
+        {
+            await FetchAsync(new CreateDriverRequest { Url = "" }, manualDriverId: "", preloaded: null);
+            return;
+        }
         // The search button on the driver step re-fetches the case already loaded, even if the
         // link field has since changed or emptied; from step 1 the link field is used and checked.
         var refetchLoadedCase = View.CurrentStep == DriverFormViewModel.DriverStep && View.FetchedUrl.Length > 0;
@@ -71,10 +95,30 @@ public partial class CreateDriverPage : Page
     /// </summary>
     public Task LoadFromCaseAsync(string caseUrl, CreateDriverDraft draft, ReservationReceipt? reservation)
     {
+        _report = null;
+        View.TransferText = string.Empty;
         View.ClearFields();
         View.Url = caseUrl;
         GoTo(DriverFormViewModel.UrlStep);
         return FetchAsync(View.ToDraftRequest(), manualDriverId: "", preloaded: (draft, reservation));
+    }
+
+    /// <summary>
+    /// A fine from the Transfer page (website source): the driver is created for it. With a CRM link (the case
+    /// just created) the details load right away; without, the user pastes a link or leaves it empty to search
+    /// FlexOffice by the car and the fine's time.
+    /// </summary>
+    public Task ShowReportAsync(ExternalReport report, string? crmLink)
+    {
+        _report = report;
+        View.ClearFields();
+        View.Url = crmLink ?? string.Empty;
+        View.TransferText = $"הסבה לנהג{(_session.IsActive ? $" {_session.Position}" : "")}: {TransferSession.Describe(report)}";
+        Preview.Clear();
+        GoTo(DriverFormViewModel.UrlStep);
+        return string.IsNullOrWhiteSpace(crmLink)
+            ? Task.CompletedTask
+            : FetchAsync(new CreateDriverRequest { Url = View.Url.Trim() }, manualDriverId: "", preloaded: null);
     }
 
     private async Task FetchAsync(CreateDriverRequest request, string manualDriverId,
@@ -87,12 +131,30 @@ public partial class CreateDriverPage : Page
             using var scope = Loading.BeginScope(UiText.FetchingDriver, UiText.MayTakeSeconds, cancelable: true);
             var ct = scope.Token;
 
+            // A fine with no link: the customer who had the car at the fine's time, from FlexOffice.
+            FlexSubscriptionTab? subscription = null;
+            if (_report is { } fine && request.Url.Length == 0 && preloaded is null)
+            {
+                string link;
+                (subscription, link) = await _finder.FindAsync(Digits(fine.PlateNumber), fine.DateTaken, ct);
+                View.Url = link;
+                request = new CreateDriverRequest { Url = link };
+            }
+
             var (draft, reservation) = preloaded ?? await _lookup.LoadDraftAsync(request, ct);
 
             View.ClearFields(keepUrl: true);
             View.FillFromReservation(reservation);
             View.FillFromDraft(draft);
             View.RememberFetch(request.Url, _brandResolver.ServiceTypeFromUrl(request.Url));
+
+            // The fine is Betterway's: its car, number and time (the time decides the contract period).
+            if (_report is { } report)
+            {
+                if (string.IsNullOrWhiteSpace(View.CarLicense)) View.CarLicense = FormatPlate(report.PlateNumber);
+                View.ReportNumber = report.ReportNumber ?? View.ReportNumber;
+                View.ReportEndDate = report.DateText;
+            }
 
             if (manualDriverId.Length > 0)
             {
@@ -112,7 +174,7 @@ public partial class CreateDriverPage : Page
             }
 
             await _lookup.FillCompanyAddressAsync(View, ct);
-            await _lookup.ApplySourceAsync(View, ct, planDownloads: true);
+            await _lookup.ApplySourceAsync(View, ct, planDownloads: true, knownSubscription: subscription);
             ct.ThrowIfCancellationRequested();
             GoTo(DriverFormViewModel.DriverStep);
         }
@@ -126,27 +188,118 @@ public partial class CreateDriverPage : Page
         }
     }
 
-    private async void SendData_Click(object sender, RoutedEventArgs e)
+    /// <summary>Rental step → documents: everything the driver will get is built and shown, nothing is sent.</summary>
+    private async void ToDocumentsPanel_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ValidateBeforeDocuments()) return;
+        GoTo(DriverFormViewModel.DocumentsStep);
+        await PrepareAsync();
+    }
+
+    private async void Prepare_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ValidateBeforeDocuments()) return;
+        await PrepareAsync();
+    }
+
+    private bool ValidateBeforeDocuments()
     {
         if (!View.ValidateStep(DriverFormViewModel.DriverStep))
         {
             View.GoToStep(DriverFormViewModel.DriverStep);
             FocusHelper.ValidateAndFocus(this, View, DriverFormViewModel.DriverStep);
             _notifications.Warning(UiText.FixFieldsFirst);
+            return false;
+        }
+        if (!View.ValidateStep(DriverFormViewModel.ReservationStep))
+        {
+            View.GoToStep(DriverFormViewModel.ReservationStep);
+            FocusHelper.ValidateAndFocus(this, View, DriverFormViewModel.ReservationStep);
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>Downloads what FlexOffice still holds, then builds the documents in a staging folder.</summary>
+    private async Task PrepareAsync()
+    {
+        if (_isPreparing) return;
+        _isPreparing = true;
+        try
+        {
+            Preview.Clear();
+            if (!await _lookup.DownloadFlexFilesAsync(View, () => Loading.BeginScope(UiText.DownloadingFlexFiles, UiText.MayTakeSeconds)))
+                return;
+
+            var brand = View.BrandForSubmit(() => _brandResolver.ServiceTypeFromUrl(View.Url));
+            var submission = View.ToSubmission(brand);
+            var reservation = View.ToReservation(brand);
+            PreparedDriverDocuments prepared;
+            using (Loading.BeginScope("מכין את המסמכים...", UiText.MayTakeSeconds))
+                prepared = await _driverSubmissionService.PrepareDocumentsAsync(submission, reservation);
+
+            View.SetDocuments(prepared, CreateDriverView.Fingerprint(submission, reservation));
+            var items = new ListCollectionView(prepared.Items.ToList());
+            items.GroupDescriptions.Add(new PropertyGroupDescription(nameof(PreparedDocument.Group)));
+            DocumentList.ItemsSource = items;
+            DocumentList.SelectedItem = prepared.Items.FirstOrDefault(i => i.IsReady) ?? prepared.Items.FirstOrDefault();
+        }
+        catch (OperationCanceledException)
+        {
+            _notifications.Info("הכנת המסמכים בוטלה.");
+        }
+        catch (UserFacingException ex)
+        {
+            await _notifications.AlertAsync("המסמכים לא הוכנו", ex.Message);
+        }
+        catch (Exception ex)
+        {
+            _notifications.Error(ex, "הכנת המסמכים נכשלה.");
+        }
+        finally
+        {
+            _isPreparing = false;
+        }
+    }
+
+    private async void DocumentList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (DocumentList.SelectedItem is not PreparedDocument doc)
+        {
+            Preview.Clear();
             return;
         }
-        if (!FocusHelper.ValidateAndFocus(this, View, DriverFormViewModel.ReservationStep)) return;
+        if (!doc.IsReady)
+        {
+            Preview.Clear($"{doc.Label}: {doc.Note}");
+            return;
+        }
+        await Preview.ShowAsync(doc.FilePath, doc.StartPage, doc.PageCount);
+    }
+
+    private void BackToReservation_Click(object sender, RoutedEventArgs e) => GoTo(DriverFormViewModel.ReservationStep);
+
+    /// <summary>Creates the driver with the documents shown (prepared again first if the details changed since).</summary>
+    private async void SendData_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ValidateBeforeDocuments()) return;
 
         try
         {
-            if (!await _lookup.DownloadFlexFilesAsync(View, () => Loading.BeginScope(UiText.DownloadingFlexFiles, UiText.MayTakeSeconds)))
+            var brand = View.BrandForSubmit(() => _brandResolver.ServiceTypeFromUrl(View.Url));
+            var submission = View.ToSubmission(brand);
+            var reservation = View.ToReservation(brand);
+            if (View.Documents is not { } prepared || !View.DocumentsMatch(CreateDriverView.Fingerprint(submission, reservation)))
+            {
+                _notifications.Warning("הפרטים השתנו מאז שהמסמכים הוכנו. המסמכים מוכנים מחדש: בדוק אותם ולחץ שוב \"צור נהג\".");
+                GoTo(DriverFormViewModel.DocumentsStep);
+                await PrepareAsync();
                 return;
+            }
+
             DriverSubmissionResult result;
             using (Loading.BeginScope(UiText.CreatingDriver, UiText.MayTakeSeconds))
-            {
-                var brand = View.BrandForSubmit(() => _brandResolver.ServiceTypeFromUrl(View.Url));
-                result = await _driverSubmissionService.SubmitAsync(View.ToSubmission(brand), View.ToReservation(brand));
-            }
+                result = await _driverSubmissionService.SubmitPreparedAsync(submission, reservation, prepared);
 
             if (!DriverResultMessages.IsSuccess(result))
             {
@@ -155,9 +308,11 @@ public partial class CreateDriverPage : Page
                 return;
             }
 
-            DriverResultMessages.Report(_notifications, result, UiText.DriverCreated);
-            View.ClearFields();
-            GoTo(DriverFormViewModel.UrlStep);
+            DriverResultMessages.Report(_notifications, result,
+                _report is { } fine ? $"{UiText.DriverCreated} דוח {fine.ReportNumber} ({fine.AccountName})." : UiText.DriverCreated);
+            var inQueue = _report is not null && ReferenceEquals(_session.Current, _report);
+            Reset();
+            if (inQueue) await _flow.TransferredAsync();
         }
         catch (UserFacingException ex)
         {
@@ -169,6 +324,42 @@ public partial class CreateDriverPage : Page
         {
             _notifications.Error(ex, UiText.SubmitFailed);
         }
+    }
+
+    private async void Skip_Click(object sender, RoutedEventArgs e)
+    {
+        var inQueue = _report is not null && ReferenceEquals(_session.Current, _report);
+        Reset();
+        if (inQueue) await _flow.SkipAsync();
+    }
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
+    {
+        Reset();
+        _flow.Stop();
+    }
+
+    private void Reset()
+    {
+        _report = null;
+        View.ClearFields();
+        View.TransferText = string.Empty;
+        DocumentList.ItemsSource = null;
+        Preview.Clear();
+        GoTo(DriverFormViewModel.UrlStep);
+    }
+
+    private static string Digits(string? s) => new((s ?? "").Where(char.IsDigit).ToArray());
+
+    private static string FormatPlate(string? plate)
+    {
+        var d = Digits(plate);
+        return d.Length switch
+        {
+            8 => $"{d[..3]}-{d[3..5]}-{d[5..]}",
+            7 => $"{d[..2]}-{d[2..5]}-{d[5..]}",
+            _ => d,
+        };
     }
 
     private void PasteCustomerImage_Click(object sender, RoutedEventArgs e) =>

@@ -1,8 +1,23 @@
 namespace Reports.Services.BetterwayExternal;
 
-/// <summary>A fine from <c>AwaitingReports</c>, tagged with the account that listed it.</summary>
+/// <summary>Where a fine was listed: the external API (transferred to a customer) or the website (a driver is created).</summary>
+public enum ReportSource
+{
+    Api,
+    Web,
+}
+
+/// <summary>A fine from <c>AwaitingReports</c> (or the website's search), tagged with the account that listed it.</summary>
 public sealed class ExternalReport
 {
+    public ReportSource Source { get; set; } = ReportSource.Api;
+
+    /// <summary>Website fines only: the profile whose list held it.</summary>
+    public Reports.Services.BetterwayApi.BetterwayProfile? WebProfile { get; set; }
+
+    /// <summary>Website fines only: "מזהה עיריה", the offender's ID or company number as the municipality has it.</summary>
+    public string? MunicipalityId { get; set; }
+
     public bool WasRejected { get; set; }
     public long Id { get; set; }
     public string? Status { get; set; }

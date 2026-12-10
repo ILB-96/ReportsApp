@@ -191,6 +191,12 @@ public partial class App : Application
                     c.DefaultRequestHeaders.Add("Origin", "https://app.betterway.co.il");
                     c.DefaultRequestHeaders.Add("Referer", "https://app.betterway.co.il/");
                 });
+                services.AddHttpClient<IBetterwayReportSearch, BetterwayReportSearch>(c =>
+                {
+                    c.BaseAddress = new Uri("https://api.betterway.co.il/");
+                    c.DefaultRequestHeaders.Add("Origin", "https://app.betterway.co.il");
+                    c.DefaultRequestHeaders.Add("Referer", "https://app.betterway.co.il/");
+                });
                 services.AddHttpClient<IBetterwayClientSearch, BetterwayClientSearch>(c =>
                 {
                     c.BaseAddress = new Uri("https://api.betterway.co.il/");

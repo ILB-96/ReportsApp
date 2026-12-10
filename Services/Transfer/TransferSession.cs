@@ -63,6 +63,7 @@ public sealed class TransferSession
         text.AppendLine($"סכום מקורי: {decimal.Round(r.OriginalAmount).ToString(CultureInfo.InvariantCulture)}");
         text.AppendLine($"כתובת: {OneLine(r.Address)}");
         text.AppendLine($"תיאור המקרה: {OneLine(r.Cause)}");
+        if (!string.IsNullOrWhiteSpace(r.MunicipalityId)) text.AppendLine($"מזהה עיריה: {r.MunicipalityId}");
         return text.ToString();
     }
 

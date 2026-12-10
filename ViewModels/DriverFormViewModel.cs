@@ -17,6 +17,7 @@ public abstract class DriverFormViewModel : FormViewModelBase
     public const int UrlStep = 0;
     public const int DriverStep = 1;
     public const int ReservationStep = 2;
+    public const int DocumentsStep = 3;
 
     private string _url = string.Empty;
     private string _serviceType = string.Empty;

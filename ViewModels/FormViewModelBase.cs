@@ -43,6 +43,7 @@ public abstract partial class FormViewModelBase : INotifyPropertyChanged, INotif
             OnPropertyChanged(nameof(InputPanelVisibility));
             OnPropertyChanged(nameof(DataPanelVisibility));
             OnPropertyChanged(nameof(ReservationPanelVisibility));
+            OnPropertyChanged(nameof(DocumentsPanelVisibility));
         }
     }
 
@@ -52,6 +53,7 @@ public abstract partial class FormViewModelBase : INotifyPropertyChanged, INotif
     public Visibility InputPanelVisibility => CurrentStep == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility DataPanelVisibility => CurrentStep == 1 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ReservationPanelVisibility => CurrentStep == 2 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility DocumentsPanelVisibility => CurrentStep == 3 ? Visibility.Visible : Visibility.Collapsed;
 
     public void ShowInput() => GoToStep(0);
     public void ShowData() => GoToStep(1);

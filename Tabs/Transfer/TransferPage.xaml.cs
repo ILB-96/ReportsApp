@@ -5,6 +5,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Reports.Services.BetterwayApi;
 using Reports.Services.BetterwayExternal;
 using Reports.Services.Transfer;
 using Reports.Services.UI;
@@ -12,12 +13,14 @@ using Reports.Services.UI;
 namespace Reports.Tabs.Transfer;
 
 /// <summary>
-/// "הסבה": Betterway's fines waiting for transfer (all accounts with keys). Tick fines and start a queue, or
-/// open one fine by its ID. Each fine then goes (case →) Create Customer → transfer.
+/// "הסבה": Betterway's fines waiting for transfer. Two sources: the website (all four profiles, through the
+/// user's session; each fine goes (case →) Create Driver) or the external API (profiles with keys; each fine
+/// goes (case →) Create Customer → transfer). Tick fines and start a queue, or open one fine by its ID.
 /// </summary>
 public partial class TransferPage : Page
 {
     private readonly IBetterwayExternalClient _betterway;
+    private readonly IBetterwayReportSearch _webReports;
     private readonly BetterwayKeyStore _keys;
     private readonly BetterwayKeysDialog _keysDialog;
     private readonly TransferFlow _flow;
@@ -26,9 +29,14 @@ public partial class TransferPage : Page
     private List<BetterwayAccount?> _profiles = [];
     private bool _loadedOnce;
     private HwndSource? _hwnd;
+    private int _muniColumnIndex;
+    private bool _sourceReady;
+
+    private bool IsWeb => _keys.TransferSource == ReportSource.Web;
 
     public TransferPage(
         IBetterwayExternalClient betterway,
+        IBetterwayReportSearch webReports,
         BetterwayKeyStore keys,
         BetterwayKeysDialog keysDialog,
         TransferFlow flow,
@@ -36,13 +44,17 @@ public partial class TransferPage : Page
     {
         InitializeComponent();
         _betterway = betterway;
+        _webReports = webReports;
         _keys = keys;
         _keysDialog = keysDialog;
         _flow = flow;
         _notifications = notifications;
 
         CenterColumns();
-        FillProfiles();
+        _muniColumnIndex = ((GridView)ReportList.View).Columns.IndexOf(MuniColumn);
+        SourceBox.SelectedIndex = IsWeb ? 0 : 1;
+        ApplySourceUi();
+        _sourceReady = true;
 
         Loaded += async (_, _) =>
         {
@@ -50,7 +62,7 @@ public partial class TransferPage : Page
             HookHorizontalWheel();
             if (_loadedOnce) return;
             _loadedOnce = true;
-            if (_keys.ConfiguredAccounts().Count > 0) await RefreshAsync();
+            if (IsWeb || _keys.ConfiguredAccounts().Count > 0) await RefreshAsync();
             else CountText.Text = "אין מפתחות Betterway. לחץ על \"מפתחות Betterway\" כדי להוסיף.";
         };
         Unloaded += (_, _) => UnhookHorizontalWheel();
@@ -61,7 +73,10 @@ public partial class TransferPage : Page
         try
         {
             using var scope = Loading.BeginScope("טוען דוחות מ-Betterway...", "", cancelable: true);
-            var (reports, problems) = await _betterway.GetAllAwaitingReportsAsync(IncludeRejected.IsChecked == true, scope.Token);
+            var includeRejected = IncludeRejected.IsChecked == true;
+            var (reports, problems) = IsWeb
+                ? await _webReports.GetMissingDocumentReportsAsync(includeRejected, scope.Token)
+                : await _betterway.GetAllAwaitingReportsAsync(includeRejected, scope.Token);
             _all = reports.ToList();
             ReportList.ItemsSource = _all;
             ApplyFilter();
@@ -91,7 +106,7 @@ public partial class TransferPage : Page
             : o => o is ExternalReport r &&
                    (profile is null || r.Account == profile) &&
                    (text.Length == 0 ||
-                    $"{r.PlateNumber} {r.ReportNumber} {r.Municipality} {r.Address} {r.AccountName} {r.Id}"
+                    $"{r.PlateNumber} {r.ReportNumber} {r.MunicipalityId} {r.Municipality} {r.Address} {r.AccountName} {r.Id}"
                         .Contains(text, StringComparison.OrdinalIgnoreCase));
         UpdateCounts();
     }
@@ -120,13 +135,14 @@ public partial class TransferPage : Page
         SelectAllBox.IsChecked = ticked == 0 ? false : ticked == shown.Count ? true : null;
     }
 
-    /// <summary>"כל הפרופילים" and every profile that has keys.</summary>
+    /// <summary>"כל הפרופילים" and every profile: all four from the website, those with keys from the API.</summary>
     private void FillProfiles()
     {
         var current = ProfileFilter.SelectedIndex > 0 && ProfileFilter.SelectedIndex < _profiles.Count
             ? _profiles[ProfileFilter.SelectedIndex]
             : null;
-        _profiles = [null, .. _keys.ConfiguredAccounts().Select(a => (BetterwayAccount?)a)];
+        var accounts = IsWeb ? Enum.GetValues<BetterwayAccount>().ToList() : _keys.ConfiguredAccounts().ToList();
+        _profiles = [null, .. accounts.Select(a => (BetterwayAccount?)a)];
         ProfileFilter.ItemsSource = _profiles.Select(a => a is { } x ? BetterwayKeyStore.AccountName(x) : "כל הפרופילים").ToList();
         ProfileFilter.SelectedIndex = Math.Max(0, _profiles.IndexOf(current));
     }
@@ -211,7 +227,7 @@ public partial class TransferPage : Page
     }
 
     private static string RowText(ExternalReport r) => string.Join("	",
-        r.AccountName, r.ReportNumber, r.PlateNumber, r.DateText, r.Municipality, r.AmountText, r.RejectedText, r.CauseText, r.Address);
+        r.AccountName, r.ReportNumber, r.PlateNumber, r.MunicipalityId, r.DateText, r.Municipality, r.AmountText, r.RejectedText, r.CauseText, r.Address);
 
     private static T? FindParent<T>(DependencyObject child) where T : DependencyObject
     {
@@ -278,7 +294,7 @@ public partial class TransferPage : Page
             CountText.Text = $"{_all.Count} דוחות{(shown != _all.Count ? $", מוצגים {shown}" : "")}, נבחרו {selected}";
         UpdateSelectAllBox();
         StartButton.IsEnabled = selected > 0;
-        StartButton.Content = selected > 0 ? $"התחל עם הנבחרים ({selected})" : "התחל עם הנבחרים";
+        StartButton.Content = selected > 0 ? $"{StartButtonCaption} ({selected})" : StartButtonCaption;
     }
 
     private async void Start_Click(object sender, RoutedEventArgs e)
@@ -311,8 +327,20 @@ public partial class TransferPage : Page
         ExternalReport? report;
         try
         {
-            using var scope = Loading.BeginScope("מחפש את הדוח ב-Betterway...", "", cancelable: true);
-            report = await _betterway.FindReportAsync(text, scope.Token);
+            if (IsWeb)
+            {
+                // The website list is the search: by Betterway ID, report number or municipality ID.
+                if (_all.Count == 0) await RefreshAsync();
+                report = _all.FirstOrDefault(r =>
+                    r.Id.ToString() == text ||
+                    string.Equals(r.ReportNumber, text, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(r.MunicipalityId, text, StringComparison.OrdinalIgnoreCase));
+            }
+            else
+            {
+                using var scope = Loading.BeginScope("מחפש את הדוח ב-Betterway...", "", cancelable: true);
+                report = await _betterway.FindReportAsync(text, scope.Token);
+            }
         }
         catch (Exception ex)
         {
@@ -337,6 +365,37 @@ public partial class TransferPage : Page
         FillProfiles();
         await RefreshAsync();
     }
+
+    private async void SourceBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_sourceReady) return;
+        _keys.TransferSource = SourceBox.SelectedIndex == 0 ? ReportSource.Web : ReportSource.Api;
+        ApplySourceUi();
+        _all = [];
+        ReportList.ItemsSource = null;
+        CountText.Text = "";
+        if (IsWeb || _keys.ConfiguredAccounts().Count > 0) await RefreshAsync();
+        else CountText.Text = "אין מפתחות Betterway. לחץ על \"מפתחות Betterway\" כדי להוסיף.";
+    }
+
+    /// <summary>What differs between the sources: the keys, the municipality ID column, the profiles, the texts.</summary>
+    private void ApplySourceUi()
+    {
+        var web = IsWeb;
+        ApiPanel.Visibility = web ? Visibility.Collapsed : Visibility.Visible;
+        ListTitle.Text = web ? "דוחות להסבה לנהג (Betterway)" : "דוחות שממתינים להסבה (API)";
+        ReportIdBox.PlaceholderText = web ? "מזהה Betterway, מספר דוח או מזהה עיריה" : "מזהה Betterway או מספר הדוח";
+        StartButtonCaption = web ? "צור נהגים לנבחרים" : "התחל עם הנבחרים";
+
+        var columns = ((GridView)ReportList.View).Columns;
+        if (web && !columns.Contains(MuniColumn)) columns.Insert(Math.Min(_muniColumnIndex, columns.Count), MuniColumn);
+        if (!web && columns.Contains(MuniColumn)) columns.Remove(MuniColumn);
+
+        FillProfiles();
+        UpdateCounts();
+    }
+
+    private string StartButtonCaption { get; set; } = "התחל עם הנבחרים";
 
     private void ShowEnvironment() =>
         EnvironmentText.Text = _keys.Environment == BetterwayEnvironment.Production ? "Production" : "Sandbox (בדיקות)";

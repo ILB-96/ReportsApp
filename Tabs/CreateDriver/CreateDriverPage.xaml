@@ -27,7 +27,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <TextBlock Grid.ColumnSpan="2" Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/>
+                <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal"><TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.TransferText}" Visibility="{Binding View.TransferVisibility}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="8,0,0,8" Visibility="{Binding View.TransferVisibility}"><Hyperlink Click="Skip_Click" ToolTip="דלג על הדוח הזה ועבור לבא בתור">דלג</Hyperlink></TextBlock><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="8,0,0,8" Visibility="{Binding View.TransferVisibility}"><Hyperlink Click="Stop_Click" ToolTip="עצור את תור ההסבה">עצור</Hyperlink></TextBlock></StackPanel>
                 <TextBlock Grid.Row="1" Style="{StaticResource GridLabelStyle}"><Run Text="קישור לקייס ב-CRM"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
                 <controls:FuzzyUrlComboBox Grid.Row="1" Grid.Column="1"
                                            x:Name="Url"
@@ -36,7 +36,7 @@
                                            ItemsSource="{Binding SyncStore.TabUrls}"
                                            Text="{Binding View.Url, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                 <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource FieldHintStyle}"
-                           Text="לחץ על השדה כדי לבחור מבין לשוניות ה-CRM הפתוחות ב-Chrome."/>
+                           Text="לחץ על השדה כדי לבחור מבין לשוניות ה-CRM הפתוחות ב-Chrome. בהסבה מדף ההסבה: השאר ריק כדי לחפש את הלקוח ב-FlexOffice לפי הרכב וזמן הדוח."/>
                 <ui:Button Grid.Row="3" Grid.Column="1" Content="אחזר נתונים" IsDefault="True" MaxWidth="220"
                            HorizontalAlignment="Left" Style="{StaticResource PrimaryActionButtonStyle}"
                            x:Name="FetchButton" ToolTip="Enter" Click="Submit_Click"/>
@@ -74,7 +74,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal"><TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.FetchedCaseText}" Visibility="{Binding View.FetchedCaseVisibility}" ToolTip="{Binding View.FetchedUrl}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" Text="{Binding View.SourceText}" Visibility="{Binding View.SourceVisibility}" ToolTip="{Binding View.Source.Subscription.Url}"/></StackPanel>
+                <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal"><TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.TransferText}" Visibility="{Binding View.TransferVisibility}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.FetchedCaseText}" Visibility="{Binding View.FetchedCaseVisibility}" ToolTip="{Binding View.FetchedUrl}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" Text="{Binding View.SourceText}" Visibility="{Binding View.SourceVisibility}" ToolTip="{Binding View.Source.Subscription.Url}"/></StackPanel>
                 <TextBlock Grid.Row="1" Grid.ColumnSpan="5" Style="{StaticResource SectionTitleStyle}" Text="פרטי חוזה"/>
                 <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="תאריך התחלה"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
                 <ui:TextBox Grid.Row="2" Grid.Column="1" Text="{Binding View.ReportStartDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="dd/MM/yyyy HH:mm"/>
@@ -155,7 +155,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal"><TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.FetchedCaseText}" Visibility="{Binding View.FetchedCaseVisibility}" ToolTip="{Binding View.FetchedUrl}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" Text="{Binding View.SourceText}" Visibility="{Binding View.SourceVisibility}" ToolTip="{Binding View.Source.Subscription.Url}"/></StackPanel>
+                <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal"><TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.TransferText}" Visibility="{Binding View.TransferVisibility}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.FetchedCaseText}" Visibility="{Binding View.FetchedCaseVisibility}" ToolTip="{Binding View.FetchedUrl}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" Text="{Binding View.SourceText}" Visibility="{Binding View.SourceVisibility}" ToolTip="{Binding View.Source.Subscription.Url}"/></StackPanel>
                 <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="תחילת הזמנה"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
                 <ui:TextBox Grid.Row="1" Grid.Column="1" Text="{Binding View.ReportStartDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="dd/MM/yyyy HH:mm"/>
                 <TextBlock Grid.Row="1" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="סיום הזמנה"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
@@ -176,7 +176,71 @@
                 <ui:TextBox Grid.Row="5" Grid.Column="1" Text="{Binding View.ReservationCost, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="לדוגמה 250.50"/>
                 <ui:Button Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Content="חזרה" IsCancel="True"
                            Style="{StaticResource SecondaryActionButtonStyle}" ToolTip="Esc" Click="ToDataPanel_Click"/>
-                <ui:Button Grid.Row="6" Grid.Column="3" Grid.ColumnSpan="2" Content="צור נהג" IsDefault="True"
+                <ui:Button Grid.Row="6" Grid.Column="3" Grid.ColumnSpan="2" Content="המשך למסמכים" IsDefault="True"
+                           Style="{StaticResource PrimaryActionButtonStyle}" ToolTip="Enter" Click="ToDocumentsPanel_Click"/>
+            </Grid>
+        </ui:Card>
+
+        <!-- Step 4: documents, reviewed before anything is sent -->
+        <ui:Card Padding="20" Margin="0,0,0,10" Background="Transparent" VerticalAlignment="Top"
+                 Visibility="{Binding View.DocumentsPanelVisibility}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="340"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel Grid.ColumnSpan="3" Orientation="Horizontal"><TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.TransferText}" Visibility="{Binding View.TransferVisibility}"/><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="8,0,0,8" Visibility="{Binding View.TransferVisibility}"><Hyperlink Click="Skip_Click" ToolTip="דלג על הדוח הזה ועבור לבא בתור">דלג</Hyperlink></TextBlock><TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="8,0,0,8" Visibility="{Binding View.TransferVisibility}"><Hyperlink Click="Stop_Click" ToolTip="עצור את תור ההסבה">עצור</Hyperlink></TextBlock></StackPanel>
+                <DockPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,0,0,10">
+                    <ui:Button DockPanel.Dock="Left" Content="הכן מסמכים מחדש" Icon="{ui:SymbolIcon ArrowClockwise20}" Appearance="Secondary" Height="34" Click="Prepare_Click"/>
+                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding View.DocumentsSummary}"/>
+                </DockPanel>
+                <ListBox x:Name="DocumentList" Grid.Row="2" Height="560" SelectionChanged="DocumentList_SelectionChanged"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate>
+                                    <TextBlock Margin="4,10,4,4" FontWeight="SemiBold" Opacity="0.8" Text="{Binding Name}"/>
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ListBox.GroupStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="22"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.Style>
+                                    <Style TargetType="Grid">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsReady}" Value="False">
+                                                <Setter Property="TextElement.Foreground" Value="#FFD13438"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Grid.Style>
+                                <TextBlock FontWeight="Bold" VerticalAlignment="Top" Text="{Binding StateText}"/>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding Label}"/>
+                                    <TextBlock FontSize="12" Opacity="0.8" TextWrapping="Wrap" Text="{Binding Details}"/>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <controls:DocumentPreview x:Name="Preview" Grid.Row="2" Grid.Column="2" Height="560"/>
+                <ui:Button Grid.Row="3" Grid.Column="0" Content="חזרה" IsCancel="True"
+                           Style="{StaticResource SecondaryActionButtonStyle}" ToolTip="Esc" Click="BackToReservation_Click"/>
+                <ui:Button Grid.Row="3" Grid.Column="2" Content="צור נהג" IsDefault="True"
                            Style="{StaticResource PrimaryActionButtonStyle}" ToolTip="Enter" Click="SendData_Click"/>
             </Grid>
         </ui:Card>

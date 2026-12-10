@@ -4,11 +4,13 @@ using Reports.Services.BetterwayExternal;
 using Reports.Services.Transfer;
 using Reports.Services.UI;
 using Reports.Tabs.CreateCustomer;
+using Reports.Tabs.CreateDriver;
 
 namespace Reports.Tabs.Transfer;
 
 /// <summary>
-/// Moves a fine through the transfer: (case page →) Create Customer → next fine. Pages are resolved when
+/// Moves a fine through the transfer: (case page →) Create Customer (API fines) or Create Driver (website
+/// fines) → next fine. Pages are resolved when
 /// needed (they also call back into the flow, so they can't be constructor dependencies).
 /// </summary>
 public sealed class TransferFlow(IServiceProvider services, TransferSession session, INotificationService notifications)
@@ -21,12 +23,11 @@ public sealed class TransferFlow(IServiceProvider services, TransferSession sess
         return OpenNextAsync();
     }
 
-    /// <summary>The case for the current fine exists: Create Customer is filled from it.</summary>
+    /// <summary>The case for the current fine exists: Create Customer / Create Driver is filled from it.</summary>
     public Task CaseCreatedAsync(string caseUrl)
     {
         if (session.Current is not { } report) return Task.CompletedTask;
-        var page = Show<CreateCustomerPage>();
-        return page.ShowReportAsync(report, caseUrl);
+        return OpenTransferPageAsync(report, caseUrl);
     }
 
     /// <summary>The current fine was transferred.</summary>
@@ -65,8 +66,14 @@ public sealed class TransferFlow(IServiceProvider services, TransferSession sess
         if (session.CreateCase)
             Show<CreateIncident.CreateIncident>().ShowReport(report);
         else
-            await Show<CreateCustomerPage>().ShowReportAsync(report, crmLink: null);
+            await OpenTransferPageAsync(report, crmLink: null);
     }
+
+    /// <summary>Website fines get a driver (contract covering the fine); API fines are transferred to a customer.</summary>
+    private Task OpenTransferPageAsync(ExternalReport report, string? crmLink) =>
+        report.Source == ReportSource.Web
+            ? Show<CreateDriverPage>().ShowReportAsync(report, crmLink)
+            : Show<CreateCustomerPage>().ShowReportAsync(report, crmLink);
 
     private T Show<T>() where T : class
     {

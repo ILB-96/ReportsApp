@@ -33,8 +33,15 @@
                 <CheckBox x:Name="IdCreateCase" Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" Content="פתח גם קייס ב-CRM"/>
                 <ui:Button Grid.Column="3" Margin="12,0,0,0" Height="36" VerticalAlignment="Center" Content="פתח" Style="{StaticResource PrimaryActionButtonStyle}" MinWidth="90" Click="OpenById_Click"/>
                 <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock x:Name="EnvironmentText" VerticalAlignment="Center" Margin="0,0,8,0" Opacity="0.75"/>
-                    <ui:Button Height="36" VerticalAlignment="Center" Content="מפתחות Betterway" Icon="{ui:SymbolIcon Key20}" Appearance="Secondary" Click="Keys_Click"/>
+                    <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" Text="מקור"/>
+                    <ComboBox x:Name="SourceBox" Height="36" MinWidth="170" VerticalAlignment="Center" VerticalContentAlignment="Center" SelectionChanged="SourceBox_SelectionChanged">
+                        <ComboBoxItem Content="Betterway (נהג)"/>
+                        <ComboBoxItem Content="API (לקוח)"/>
+                    </ComboBox>
+                    <StackPanel x:Name="ApiPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <TextBlock x:Name="EnvironmentText" VerticalAlignment="Center" Margin="0,0,8,0" Opacity="0.75"/>
+                        <ui:Button Height="36" VerticalAlignment="Center" Content="מפתחות Betterway" Icon="{ui:SymbolIcon Key20}" Appearance="Secondary" Click="Keys_Click"/>
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </ui:Card>
@@ -56,11 +63,11 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="240"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Style="{StaticResource SectionTitleStyle}" Margin="0" VerticalAlignment="Center" Text="דוחות שממתינים להסבה"/>
+                    <TextBlock x:Name="ListTitle" Style="{StaticResource SectionTitleStyle}" Margin="0" VerticalAlignment="Center" Text="דוחות שממתינים להסבה"/>
                     <CheckBox x:Name="IncludeRejected" Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Content="כולל דוחות שנדחו" IsChecked="True" Click="Refresh_Click"/>
                     <ui:Button Grid.Column="2" Margin="12,0,0,0" Height="36" VerticalAlignment="Center" Icon="{ui:SymbolIcon ArrowClockwise20}" Content="רענן" Appearance="Secondary" Click="Refresh_Click"/>
                     <ComboBox x:Name="ProfileFilter" Grid.Column="4" Margin="0,0,12,0" Height="36" VerticalAlignment="Center" VerticalContentAlignment="Center" MinWidth="150" SelectionChanged="ProfileFilter_SelectionChanged"/>
-                    <ui:TextBox x:Name="FilterBox" Grid.Column="5" Margin="0" Height="36" VerticalAlignment="Center" VerticalContentAlignment="Center" PlaceholderText="סינון: רכב, מספר דוח, רשות" TextChanged="Filter_TextChanged"/>
+                    <ui:TextBox x:Name="FilterBox" Grid.Column="5" Margin="0" Height="36" VerticalAlignment="Center" VerticalContentAlignment="Center" PlaceholderText="סינון: רכב, מספר דוח, מזהה, רשות" TextChanged="Filter_TextChanged"/>
                 </Grid>
 
                 <ListView x:Name="ReportList" Grid.Row="1" SelectionMode="Multiple" MinHeight="200"
@@ -86,6 +93,7 @@
                             <GridViewColumn Header="פרופיל" Width="110" DisplayMemberBinding="{Binding AccountName}"/>
                             <GridViewColumn Header="מספר דוח" Width="130" DisplayMemberBinding="{Binding ReportNumber}"/>
                             <GridViewColumn Header="רכב" Width="95" DisplayMemberBinding="{Binding PlateNumber}"/>
+                            <GridViewColumn x:Name="MuniColumn" Header="מזהה עיריה" Width="110" DisplayMemberBinding="{Binding MunicipalityId}"/>
                             <GridViewColumn Header="זמן הדוח" Width="130" DisplayMemberBinding="{Binding DateText}"/>
                             <GridViewColumn Header="רשות" Width="130" DisplayMemberBinding="{Binding Municipality}"/>
                             <GridViewColumn Header="סכום" Width="80" DisplayMemberBinding="{Binding AmountText}"/>

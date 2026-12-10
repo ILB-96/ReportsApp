@@ -39,6 +39,13 @@ public sealed class BetterwayKeyStore(UserSettingsService settings)
         _ => account.ToString(),
     };
 
+    /// <summary>The Transfer page's list: Betterway's website (drivers) or the external API (customers).</summary>
+    public ReportSource TransferSource
+    {
+        get => Enum.TryParse<ReportSource>(settings.GetSticky("Transfer.Source"), out var s) ? s : ReportSource.Web;
+        set => settings.SetSticky("Transfer.Source", value.ToString());
+    }
+
     public BetterwayEnvironment Environment
     {
         get => Enum.TryParse<BetterwayEnvironment>(settings.GetSticky(EnvironmentSetting), out var e) ? e : BetterwayEnvironment.Sandbox;
