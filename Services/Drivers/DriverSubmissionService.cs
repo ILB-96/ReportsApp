@@ -127,15 +127,22 @@ public sealed class DriverSubmissionService(
 
         var items = new List<PreparedDocument>();
 
-        // License slot: the license, and the passport (+ email page) for a tourist.
+        // License slot: the license, and the passport (+ email page) for a tourist; with neither (a business,
+        // or nothing downloaded), the customer document goes there instead.
         var license = Path.Combine(docs, "license.pdf");
-        items.Add(File.Exists(license)
-            ? new PreparedDocument("רשיון", "רשיון נהיגה", PreparedDocumentState.Ready, license, 1, CountPages(license))
-            : new PreparedDocument("רשיון", "רשיון נהיגה", PreparedDocumentState.Missing,
-                Note: string.IsNullOrWhiteSpace(submission.LicenseLink) ? "אין קישור לרשיון" : "הקובץ לא הורד"));
-
         var passportEmail = Path.Combine(docs, "passport_email.pdf");
         var passport = Path.Combine(docs, "passport.pdf");
+        var customer = Path.Combine(docs, "customer.pdf");
+        var customerInLicenseSlot = LicenseSlotFiles(docs).Contains(customer);
+        if (File.Exists(license))
+            items.Add(new PreparedDocument("רשיון", "רשיון נהיגה", PreparedDocumentState.Ready, license, 1, CountPages(license)));
+        else if (customerInLicenseSlot)
+            items.Add(new PreparedDocument("רשיון", "מסמך לקוח (במקום רשיון)", PreparedDocumentState.Ready, customer, 1, CountPages(customer),
+                string.IsNullOrWhiteSpace(submission.LicenseLink) ? "אין רשיון" : "הרשיון לא הורד"));
+        else
+            items.Add(new PreparedDocument("רשיון", "רשיון נהיגה", PreparedDocumentState.Missing,
+                Note: string.IsNullOrWhiteSpace(submission.LicenseLink) ? "אין קישור לרשיון" : "הקובץ לא הורד"));
+
         if (File.Exists(passportEmail))
             items.Add(new PreparedDocument("רשיון", "דרכון + דף אימייל", PreparedDocumentState.Ready, passportEmail, 1, CountPages(passportEmail)));
         else if (File.Exists(passport))
@@ -160,8 +167,7 @@ public sealed class DriverSubmissionService(
                     Note: string.IsNullOrWhiteSpace(link) ? "לא נמצא" : "לא ניתן היה להוסיף"));
 
         // Kept in the customer's folder only (not sent).
-        var customer = Path.Combine(docs, "customer.pdf");
-        if (File.Exists(customer))
+        if (File.Exists(customer) && !customerInLicenseSlot)
             items.Add(new PreparedDocument("בתיקיה בלבד", "מסמך לקוח", PreparedDocumentState.Ready, customer, 1, CountPages(customer), "לא נשלח ל-Betterway"));
 
         AppLog.Info($"Driver documents prepared: {items.Count(i => i.IsReady)} ready, {items.Count(i => !i.IsReady)} missing " +
@@ -364,17 +370,29 @@ public sealed class DriverSubmissionService(
         return new BuiltDocuments(parts, contractCut, contractMissing, shouldGenerateAgreement);
     }
 
+    /// <summary>
+    /// What goes into Betterway's license slot: the license and the passport (+ email page); with neither,
+    /// the customer document (a business profile, or the only ID there is).
+    /// </summary>
+    private static List<string> LicenseSlotFiles(string folder)
+    {
+        var passport = new[] { "passport_email.pdf", "passport.pdf" }
+            .Select(name => Path.Combine(folder, name))
+            .FirstOrDefault(File.Exists);
+        var files = new[] { Path.Combine(folder, "license.pdf"), passport }
+            .Where(p => p is not null && File.Exists(p))
+            .Select(p => p!)
+            .ToList();
+        var customer = Path.Combine(folder, "customer.pdf");
+        if (files.Count == 0 && File.Exists(customer)) files.Add(customer);
+        return files;
+    }
+
     /// <summary>Attaches the license (+ passport) and the merged contract; the contract also to each extra contract.</summary>
     private async Task<BetterwayUploadResult> UploadAsync(BetterwayProfile profile, DriverSubmission submission,
         DriverImportPayload payload, string accountFolder, List<ExtraDriverContract> extraContracts, CancellationToken ct)
     {
-        var passport = new[] { "passport_email.pdf", "passport.pdf" }
-            .Select(name => Path.Combine(accountFolder, name))
-            .FirstOrDefault(File.Exists);
-        var licenseFiles = new[] { Path.Combine(accountFolder, "license.pdf"), passport }
-            .Where(p => p is not null && File.Exists(p))
-            .Select(p => p!)
-            .ToList();
+        var licenseFiles = LicenseSlotFiles(accountFolder);
         var contractFile = Path.Combine(accountFolder, "contract.pdf");
 
         var upload = await documentUpload.UploadAsync(new BetterwayUploadRequest(

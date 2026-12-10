@@ -220,8 +220,6 @@ public sealed class DriverLookupFlow(
     public async Task FillCompanyAddressAsync(DriverFormViewModel view, CancellationToken ct = default)
     {
         if (!companyRegistry.IsCompanyNumber(view.DriverId)) return;
-        if (!string.IsNullOrWhiteSpace(view.Address) && !string.IsNullOrWhiteSpace(view.House) &&
-            !string.IsNullOrWhiteSpace(view.City) && !string.IsNullOrWhiteSpace(view.PostalCode)) return;
 
         try
         {
@@ -232,10 +230,15 @@ public sealed class DriverLookupFlow(
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(view.Address)) view.Address = found.Street;
-            if (string.IsNullOrWhiteSpace(view.House)) view.House = found.HouseNumber;
-            if (string.IsNullOrWhiteSpace(view.City)) view.City = found.City;
-            if (string.IsNullOrWhiteSpace(view.PostalCode)) view.PostalCode = found.PostalCode;
+            // A company's official address is the registry's: it replaces what the CRM (or an existing
+            // Betterway driver) had, as a whole, so the street and city never come from two places.
+            // A field the registry leaves empty keeps its value.
+            var before = $"{view.Address}|{view.House}|{view.City}|{view.PostalCode}";
+            if (!string.IsNullOrWhiteSpace(found.Street)) view.Address = found.Street;
+            if (!string.IsNullOrWhiteSpace(found.HouseNumber)) view.House = found.HouseNumber;
+            if (!string.IsNullOrWhiteSpace(found.City)) view.City = found.City;
+            if (!string.IsNullOrWhiteSpace(found.PostalCode)) view.PostalCode = found.PostalCode;
+            AppLog.Info($"Company address from the registry: {(before == $"{view.Address}|{view.House}|{view.City}|{view.PostalCode}" ? "same as before" : "replaced the loaded address")}");
 
             notifications.Info(UiText.CompanyAddressFilled($"{found.Street} {found.HouseNumber}, {found.City}"));
         }

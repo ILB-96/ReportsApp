@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -63,6 +63,7 @@ public sealed class BetterwayReportSearch(HttpClient http, IBetterwayTokenProvid
         BetterwayProfile profile, string token, CancellationToken ct)
     {
         var reports = new List<ExternalReport>();
+        var seen = new HashSet<long>();
         try
         {
             for (var page = 1; page <= MaxPages; page++)
@@ -100,16 +101,21 @@ public sealed class BetterwayReportSearch(HttpClient http, IBetterwayTokenProvid
                     : default;
                 if (items.ValueKind != JsonValueKind.Array) break;
 
-                var total = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("TotalResults", out var t) && t.TryGetInt32(out var n) ? n : -1;
+                // TotalResults isn't the whole list (it came back as one page), so page until a page is empty,
+                // short, or brings nothing new.
                 var count = 0;
+                var added = 0;
                 foreach (var item in items.EnumerateArray())
                 {
                     LogShapeOnce(item, profile);
-                    reports.Add(ToReport(item, profile));
+                    var report = ToReport(item, profile);
                     count++;
+                    if (report.Id != 0 && !seen.Add(report.Id)) continue;
+                    reports.Add(report);
+                    added++;
                 }
 
-                if (count < PageSize || (total >= 0 && reports.Count >= total)) break;
+                if (count < PageSize || added == 0) break;
             }
             return (profile, reports, null);
         }
@@ -156,7 +162,11 @@ public sealed class BetterwayReportSearch(HttpClient http, IBetterwayTokenProvid
         var statusValue = Int(e, "TransferStatus");
         var statusText = Str(e, "TransferDisplayStatus")
                          ?? (statusValue is { } sv && _statusNames?.TryGetValue(sv, out var name) == true ? name : Str(e, "TransferStatus"));
-        var rejected = (statusText?.Contains("נדח") ?? false) || !string.IsNullOrWhiteSpace(Str(e, "TransferReference"));
+        // Rejected: the customer or the driver transfer was refused (a reference/reason, or a "נדחה" status).
+        var driverStatus = Str(e, "DriverTransferStatus");
+        var rejected = (statusText?.Contains("נדח") ?? false) || (driverStatus?.Contains("נדח") ?? false) ||
+                       !string.IsNullOrWhiteSpace(Str(e, "TransferReference")) ||
+                       !string.IsNullOrWhiteSpace(Str(e, "DriverTransferReference"));
 
         var original = Dec(e, "OriginalAmount") ?? Dec(e, "CurrentAmount") ?? 0;
         return new ExternalReport
@@ -174,7 +184,7 @@ public sealed class BetterwayReportSearch(HttpClient http, IBetterwayTokenProvid
             Cause = Str(e, "Reason", "ReportCause", "Cause"),
             OriginalAmount = original,
             CurrentAmount = Dec(e, "CurrentAmount") ?? original,
-            Status = statusText,
+            Status = driverStatus ?? statusText,
             WasRejected = rejected,
         };
     }

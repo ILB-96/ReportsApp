@@ -12,6 +12,9 @@
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" FlowDirection="LeftToRight">
                 <ui:Button x:Name="FolderButton" Content="פתח תיקיה" Appearance="Secondary" Height="32" Margin="0,0,6,0" Click="OpenFolder_Click" IsEnabled="False"/>
                 <ui:Button x:Name="OpenButton" Content="פתח" Appearance="Secondary" Height="32" Click="Open_Click" IsEnabled="False"/>
+                <ui:Button Content="−" Appearance="Secondary" Height="32" MinWidth="34" Margin="16,0,0,0" ToolTip="הקטן (Ctrl+גלגלת)" Click="ZoomOut_Click"/>
+                <ui:Button x:Name="FitButton" Content="100%" Appearance="Secondary" Height="32" MinWidth="58" Margin="4,0,0,0" ToolTip="התאם לרוחב" Click="Fit_Click"/>
+                <ui:Button Content="+" Appearance="Secondary" Height="32" MinWidth="34" Margin="4,0,0,0" ToolTip="הגדל (Ctrl+גלגלת)" Click="ZoomIn_Click"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <ui:Button x:Name="PrevButton" Icon="{ui:SymbolIcon ChevronRight20}" Appearance="Secondary" Height="32" ToolTip="עמוד קודם" Click="Prev_Click" IsEnabled="False"/>
@@ -21,8 +24,9 @@
         </DockPanel>
         <Border Grid.Row="1" BorderThickness="1" CornerRadius="4" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Background="#FFF5F5F5">
             <Grid>
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" FlowDirection="LeftToRight">
-                    <Image x:Name="PageImage" Stretch="Uniform" StretchDirection="DownOnly" Margin="8"/>
+                <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" FlowDirection="LeftToRight"
+                              PreviewMouseWheel="Scroller_PreviewMouseWheel" SizeChanged="Scroller_SizeChanged">
+                    <Image x:Name="PageImage" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="8"/>
                 </ScrollViewer>
                 <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#FF606060"
                            TextWrapping="Wrap" TextAlignment="Center" Margin="16" Text="בחר מסמך מהרשימה כדי לראות אותו."/>
