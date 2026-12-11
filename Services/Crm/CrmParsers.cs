@@ -119,29 +119,13 @@ public static class CrmParsers
         var licenseLink = account.GetString("c2g_driverlicensefront") ?? string.Empty;
         var passportLink = account.GetString("gtg_passportlink") ?? string.Empty;
 
-        // Each Downloads file is used for one role only, resolved in this order. The customer document
-        // must never be the contract ("customerContract - ….pdf" contains "customer").
-        var taken = new List<string>();
-        string Pick(string[] keywords, string[]? excludeWords = null)
-        {
-            var path = FileFinder.GetFullPath(keywords, excludeWords, taken);
-            if (path.Length > 0) taken.Add(path);
-            return path;
-        }
-
-        var contractLink = string.IsNullOrWhiteSpace(baseData.ReservationNumber) ? Pick(["contract"]) : Pick(["screenshot"]);
-
-        // Without a plate, "מסירה"/"החזרה" alone would match any car's forms.
-        var plate = baseData.CarLicense?.Trim() ?? string.Empty;
-        var pickupLink = plate.Length == 0 ? string.Empty : Pick([$"{plate} מסירה", $"{plate} pickup"]);
-        var returnLink = plate.Length == 0 ? string.Empty : Pick(
-        [
-            $"{plate} איסוף",
-            $"{plate} return",
-            $"{plate} delivery",
-            $"{plate} החזרה"
-        ]);
-        var customerLink = Pick(["customer", "driver", "licence", "רישיון"], excludeWords: ["contract", "inspection"]);
+        // Document files are never guessed from the Downloads folder (it fills with unrelated files, and a
+        // wrong match also blocked the FlexOffice download). They come from FlexOffice, or the user picks or
+        // pastes them.
+        var contractLink = string.Empty;
+        var pickupLink = string.Empty;
+        var returnLink = string.Empty;
+        var customerLink = string.Empty;
         return baseData with
         {
             AccountFullName = fullName,
