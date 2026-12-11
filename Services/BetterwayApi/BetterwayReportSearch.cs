@@ -177,6 +177,8 @@ public sealed class BetterwayReportSearch(HttpClient http, IBetterwayTokenProvid
             Id = Long(e, "Id") ?? 0,
             ReportNumber = Str(e, "ReportNumber"),
             MunicipalityId = Str(e, "MuniIdNumber"),
+            CustomerName = Str(e, "TransferredTo"),
+            DriverName = Str(e, "Driver"),
             PlateNumber = Str(e, "PlateNumber", "VehicleNumber"),
             DateTaken = Date(e, "DateTaken") ?? default,
             Municipality = Str(e, "Municipality", "MunicipalityName"),

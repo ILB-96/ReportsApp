@@ -67,7 +67,7 @@
                     <CheckBox x:Name="IncludeRejected" Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Content="כולל דוחות שנדחו" IsChecked="True" Click="Refresh_Click"/>
                     <ui:Button Grid.Column="2" Margin="12,0,0,0" Height="36" VerticalAlignment="Center" Icon="{ui:SymbolIcon ArrowClockwise20}" Content="רענן" Appearance="Secondary" Click="Refresh_Click"/>
                     <ComboBox x:Name="ProfileFilter" Grid.Column="4" Margin="0,0,12,0" Height="36" VerticalAlignment="Center" VerticalContentAlignment="Center" MinWidth="150" SelectionChanged="ProfileFilter_SelectionChanged"/>
-                    <ui:TextBox x:Name="FilterBox" Grid.Column="5" Margin="0" Height="36" VerticalAlignment="Center" VerticalContentAlignment="Center" PlaceholderText="סינון: רכב, מספר דוח, מזהה, רשות" TextChanged="Filter_TextChanged"/>
+                    <ui:TextBox x:Name="FilterBox" Grid.Column="5" Margin="0" Height="36" VerticalAlignment="Center" VerticalContentAlignment="Center" PlaceholderText="סינון: רכב, מספר דוח, לקוח, נהג, רשות" TextChanged="Filter_TextChanged"/>
                 </Grid>
 
                 <ListView x:Name="ReportList" Grid.Row="1" SelectionMode="Multiple" MinHeight="200"
@@ -93,6 +93,8 @@
                             <GridViewColumn Header="פרופיל" Width="110" DisplayMemberBinding="{Binding AccountName}"/>
                             <GridViewColumn Header="מספר דוח" Width="130" DisplayMemberBinding="{Binding ReportNumber}"/>
                             <GridViewColumn Header="רכב" Width="95" DisplayMemberBinding="{Binding PlateNumber}"/>
+                            <GridViewColumn x:Name="CustomerColumn" Header="לקוח" Width="160" DisplayMemberBinding="{Binding CustomerName}"/>
+                            <GridViewColumn x:Name="DriverColumn" Header="נהג" Width="140" DisplayMemberBinding="{Binding DriverName}"/>
                             <GridViewColumn x:Name="MuniColumn" Header="מזהה עיריה" Width="110" DisplayMemberBinding="{Binding MunicipalityId}"/>
                             <GridViewColumn Header="זמן הדוח" Width="130" DisplayMemberBinding="{Binding DateText}"/>
                             <GridViewColumn Header="רשות" Width="130" DisplayMemberBinding="{Binding Municipality}"/>

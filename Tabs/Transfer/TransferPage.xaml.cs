@@ -29,7 +29,8 @@ public partial class TransferPage : Page
     private List<BetterwayAccount?> _profiles = [];
     private bool _loadedOnce;
     private HwndSource? _hwnd;
-    private int _muniColumnIndex;
+    /// <summary>Columns only website fines have, with their place in the full list.</summary>
+    private readonly List<(GridViewColumn Column, int Index)> _webOnlyColumns = [];
     private bool _sourceReady;
 
     private void SkipUnclear_Click(object sender, RoutedEventArgs e) => _keys.SkipUnclearCustomers = SkipUnclear.IsChecked == true;
@@ -54,7 +55,9 @@ public partial class TransferPage : Page
         _notifications = notifications;
 
         CenterColumns();
-        _muniColumnIndex = ((GridView)ReportList.View).Columns.IndexOf(MuniColumn);
+        var allColumns = ((GridView)ReportList.View).Columns;
+        foreach (var c in new[] { CustomerColumn, DriverColumn, MuniColumn })
+            _webOnlyColumns.Add((c, allColumns.IndexOf(c)));
         SourceBox.SelectedIndex = IsWeb ? 0 : 1;
         ApplySourceUi();
         _sourceReady = true;
@@ -109,7 +112,7 @@ public partial class TransferPage : Page
             : o => o is ExternalReport r &&
                    (profile is null || r.Account == profile) &&
                    (text.Length == 0 ||
-                    $"{r.PlateNumber} {r.ReportNumber} {r.MunicipalityId} {r.Municipality} {r.Address} {r.AccountName} {r.Id}"
+                    $"{r.PlateNumber} {r.ReportNumber} {r.MunicipalityId} {r.CustomerName} {r.DriverName} {r.Municipality} {r.Address} {r.AccountName} {r.Id}"
                         .Contains(text, StringComparison.OrdinalIgnoreCase));
         UpdateCounts();
     }
@@ -230,7 +233,7 @@ public partial class TransferPage : Page
     }
 
     private static string RowText(ExternalReport r) => string.Join("	",
-        r.AccountName, r.ReportNumber, r.PlateNumber, r.MunicipalityId, r.DateText, r.Municipality, r.AmountText, r.RejectedText, r.CauseText, r.Address);
+        r.AccountName, r.ReportNumber, r.PlateNumber, r.CustomerName, r.DriverName, r.MunicipalityId, r.DateText, r.Municipality, r.AmountText, r.RejectedText, r.CauseText, r.Address);
 
     private static T? FindParent<T>(DependencyObject child) where T : DependencyObject
     {
@@ -391,8 +394,11 @@ public partial class TransferPage : Page
         StartButtonCaption = web ? "צור נהגים לנבחרים" : "התחל עם הנבחרים";
 
         var columns = ((GridView)ReportList.View).Columns;
-        if (web && !columns.Contains(MuniColumn)) columns.Insert(Math.Min(_muniColumnIndex, columns.Count), MuniColumn);
-        if (!web && columns.Contains(MuniColumn)) columns.Remove(MuniColumn);
+        foreach (var (column, index) in _webOnlyColumns)
+        {
+            if (web && !columns.Contains(column)) columns.Insert(Math.Min(index, columns.Count), column);
+            if (!web && columns.Contains(column)) columns.Remove(column);
+        }
 
         FillProfiles();
         UpdateCounts();

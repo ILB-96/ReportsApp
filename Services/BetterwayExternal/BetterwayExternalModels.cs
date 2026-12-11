@@ -18,6 +18,12 @@ public sealed class ExternalReport
     /// <summary>Website fines only: "מזהה עיריה", the offender's ID or company number as the municipality has it.</summary>
     public string? MunicipalityId { get; set; }
 
+    /// <summary>Website fines: who Betterway says the car belonged to at the fine ("לקוח", its TransferredTo).</summary>
+    public string? CustomerName { get; set; }
+
+    /// <summary>Website fines: the Betterway driver the fine is assigned to, if any.</summary>
+    public string? DriverName { get; set; }
+
     public bool WasRejected { get; set; }
     public long Id { get; set; }
     public string? Status { get; set; }
