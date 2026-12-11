@@ -70,6 +70,11 @@ public sealed class DriverDraftService(
         await Task.WhenAll(accountTask, receiptTask);
 
         var account = await accountTask;
+        var readContact = !isLeasing && !string.IsNullOrWhiteSpace(contactId);
+        var customerId = readContact ? contactId : accountId;
+        var crmCustomerUrl = string.IsNullOrWhiteSpace(customerId)
+            ? ""
+            : $"{baseUri.Scheme}://{baseUri.Authority}/main.aspx?etn={(readContact ? "contact" : "account")}&pagetype=entityrecord&id={customerId.Trim('{', '}')}";
         var reservationReceipt = await receiptTask;
 
         var data = CrmParsers.MergeAccount(partial, account);
@@ -111,7 +116,8 @@ public sealed class DriverDraftService(
             ContractLink = !string.IsNullOrWhiteSpace(data.ReservationNumber) ? "" : data.ContractLink,
             CustomerLink = !string.IsNullOrWhiteSpace(data.ReservationNumber) ? "" : data.CustomerLink,
             PickupLink = !string.IsNullOrWhiteSpace(data.ReservationNumber) ? "" : data.PickupLink,
-            ReturnLink = !string.IsNullOrWhiteSpace(data.ReservationNumber) ? "" : data.ReturnLink
+            ReturnLink = !string.IsNullOrWhiteSpace(data.ReservationNumber) ? "" : data.ReturnLink,
+            CrmCustomerUrl = crmCustomerUrl,
         };
 
         return (driverDraft, reservationReceipt);

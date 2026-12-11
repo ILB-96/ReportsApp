@@ -374,6 +374,17 @@ public partial class CreateDriverPage : Page
         };
     }
 
+    private void OpenCrm_Click(object sender, RoutedEventArgs e) => OpenInBrowser(View.CrmCustomerUrl);
+
+    private void OpenFlex_Click(object sender, RoutedEventArgs e) => OpenInBrowser(View.FlexDealUrl);
+
+    private void OpenInBrowser(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch (Exception ex) { _notifications.Error(ex, "לא ניתן לפתוח את הקישור."); }
+    }
+
     private void PasteCustomerImage_Click(object sender, RoutedEventArgs e) =>
         Reports.Behaviors.ImagePaste.PasteInto(CustomerLinkBox);
 

@@ -82,7 +82,7 @@
                 <StackPanel Grid.ColumnSpan="5" Orientation="Horizontal">
                     <TextBlock Style="{StaticResource StepIndicatorStyle}" Text="{Binding View.StepText}"/>
                     <TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" FontWeight="SemiBold" Text="{Binding View.TransferText}" Visibility="{Binding View.TransferVisibility}"/>
-                    <TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" Text="{Binding View.SourceText}" Visibility="{Binding View.SourceVisibility}" ToolTip="{Binding View.Source.Subscription.Url}"/>
+                    <TextBlock Style="{StaticResource StepIndicatorStyle}" Margin="16,0,0,8" Text="{Binding View.SourceText}" Visibility="{Binding View.SourceVisibility}" ToolTip="{Binding View.Source.Subscription.Url}"/><ui:Button Margin="12,0,0,8" Padding="8,2" Height="26" FontSize="12" VerticalAlignment="Center" Appearance="Secondary" Content="CRM" Icon="{ui:SymbolIcon Open16}" ToolTip="פתח את הלקוח ב-CRM" Visibility="{Binding View.CrmCustomerVisibility}" Click="OpenCrm_Click"/><ui:Button Margin="6,0,0,8" Padding="8,2" Height="26" FontSize="12" VerticalAlignment="Center" Appearance="Secondary" Content="FlexOffice" Icon="{ui:SymbolIcon Open16}" ToolTip="פתח את העסקה ב-FlexOffice" Visibility="{Binding View.FlexDealVisibility}" Click="OpenFlex_Click"/>
                 </StackPanel>
 
                 <TextBlock Grid.Row="1" Grid.ColumnSpan="5" Style="{StaticResource SectionTitleStyle}" Text="פרטי לקוח"/>

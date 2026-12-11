@@ -65,6 +65,8 @@ public abstract class DriverFormViewModel : FormViewModelBase
             if (!SetField(ref _source, value ?? CaseSource.None)) return;
             OnPropertyChanged(nameof(SourceText));
             OnPropertyChanged(nameof(SourceVisibility));
+            OnPropertyChanged(nameof(FlexDealUrl));
+            OnPropertyChanged(nameof(FlexDealVisibility));
         }
     }
 
@@ -76,6 +78,26 @@ public abstract class DriverFormViewModel : FormViewModelBase
     };
 
     public Visibility SourceVisibility => Source.Kind == CaseSourceKind.None ? Visibility.Collapsed : Visibility.Visible;
+
+    private string _crmCustomerUrl = string.Empty;
+
+    /// <summary>The customer's record in the CRM (for the "CRM" button).</summary>
+    public string CrmCustomerUrl
+    {
+        get => _crmCustomerUrl;
+        set
+        {
+            if (!SetField(ref _crmCustomerUrl, value ?? string.Empty)) return;
+            OnPropertyChanged(nameof(CrmCustomerVisibility));
+        }
+    }
+
+    public Visibility CrmCustomerVisibility => CrmCustomerUrl.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>The FlexOffice deal (subscription) the details came from, for the "FlexOffice" button.</summary>
+    public string FlexDealUrl => Source.Subscription?.Url ?? string.Empty;
+
+    public Visibility FlexDealVisibility => FlexDealUrl.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>FlexOffice files to download when the driver is created (Create Driver page only).</summary>
     public FlexDownloadPlan? PendingFlexDownload { get; set; }
@@ -168,6 +190,7 @@ public abstract class DriverFormViewModel : FormViewModelBase
 
     public virtual void FillFromDraft(CreateDriverDraft draft)
     {
+        CrmCustomerUrl = draft.CrmCustomerUrl;
         ServiceType = draft.ServiceType;
         ReportStartDate = string.IsNullOrWhiteSpace(ReportStartDate) ? draft.ReportStartDate : ReportStartDate;
         ReportEndDate = draft.ReportEndDate;
@@ -255,6 +278,7 @@ public abstract class DriverFormViewModel : FormViewModelBase
         ReservationEndDate = other.ReservationEndDate; OriginType = other.OriginType; CarType = other.CarType;
         OriginAddress = other.OriginAddress; DistanceKm = other.DistanceKm; ReservationCost = other.ReservationCost;
         Source = other.Source;
+        CrmCustomerUrl = other.CrmCustomerUrl;
         PendingFlexDownload = other.PendingFlexDownload;
         if (other.FetchedUrl.Length > 0) RememberFetch(other.FetchedUrl, other.FetchedBrand);
         else ForgetFetch();
@@ -274,6 +298,7 @@ public abstract class DriverFormViewModel : FormViewModelBase
                         string.Empty;
 
         Source = CaseSource.None;
+        CrmCustomerUrl = string.Empty;
         PendingFlexDownload = null;
         ClearErrors();
         ForgetFetch();
