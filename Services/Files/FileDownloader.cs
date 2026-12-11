@@ -14,6 +14,8 @@ public static class FileDownloader
     {
         if (string.IsNullOrWhiteSpace(url)) return;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return;
+        // Local paths (C:\..., \\server\..., file:///...) parse as file URIs; they are moved, not downloaded.
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return;
 
         Directory.CreateDirectory(targetFolder);
 

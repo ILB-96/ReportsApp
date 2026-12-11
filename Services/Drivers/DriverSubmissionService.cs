@@ -112,6 +112,7 @@ public sealed class DriverSubmissionService(
         string Stage(string link)
         {
             var path = (link ?? "").Trim().Replace("\"", "");
+            if (Uri.TryCreate(path, UriKind.Absolute, out var uri) && uri.IsFile) path = uri.LocalPath;
             if (path.Length == 0 || !File.Exists(path)) return link ?? "";
             var copy = Path.Combine(sources, $"{originals.Count}_{Path.GetFileName(path)}");
             File.Copy(path, copy, overwrite: true);
