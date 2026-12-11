@@ -22,7 +22,7 @@ public sealed record FineEmailData(
     string Reason,
     decimal Amount);
 
-/// <summary>A filled email: images are referenced as "cid:header" / "cid:footer".</summary>
+/// <summary>A filled email: the header and footer images are inside the HTML; <see cref="Images"/> lists any separate inline attachments.</summary>
 public sealed record FineEmail(
     FineEmailKind Kind,
     string Subject,
@@ -110,15 +110,16 @@ public static class FineEmailTemplates
         string Fill(string s) => Regex.Replace(s, @"\{(\w+)\}",
             m => values.TryGetValue(m.Groups[1].Value, out var v) ? Encode(v) : m.Value);
 
+        // The images go in the body itself, as the CRM's own email editor keeps pasted images: the CRM turns
+        // them into inline parts when it sends. (Separate attachments with "cid:" links arrived as plain
+        // attachments, with nothing shown in the body.)
         var headerBrand = brand is "autotel" ? "autotel" : "goto";
         var footerBrand = leasing ? "leasing" : headerBrand;
-        html = Fill(html).Replace("src=\"header.png\"", "src=\"cid:header\"").Replace("src=\"footer.png\"", "src=\"cid:footer\"");
+        html = Fill(html)
+            .Replace("src=\"header.png\"", $"src=\"{DataUri($"Assets/{headerBrand}_header.png")}\"")
+            .Replace("src=\"footer.png\"", $"src=\"{DataUri($"Assets/{footerBrand}_footer.png")}\"");
 
-        return new FineEmail(k, Regex.Replace(subject, @"\{(\w+)\}", m => values.GetValueOrDefault(m.Groups[1].Value, m.Value)), html,
-        [
-            ("header", "header.png", LoadBytes($"Assets/{headerBrand}_header.png")),
-            ("footer", "footer.png", LoadBytes($"Assets/{footerBrand}_footer.png")),
-        ]);
+        return new FineEmail(k, Regex.Replace(subject, @"\{(\w+)\}", m => values.GetValueOrDefault(m.Groups[1].Value, m.Value)), html, []);
     }
 
     /// <summary>A made-up fine for test emails (no real customer data).</summary>
@@ -148,6 +149,8 @@ public static class FineEmailTemplates
 
     private static string Money(decimal amount) =>
         "₪" + decimal.Round(amount, 2).ToString("#,0.##", CultureInfo.InvariantCulture);
+
+    private static string DataUri(string path) => "data:image/png;base64," + Convert.ToBase64String(LoadBytes(path));
 
     private static string Encode(string s) => System.Net.WebUtility.HtmlEncode(s);
 
