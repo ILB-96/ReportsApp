@@ -120,6 +120,23 @@ public sealed class DriverLookupFlow(
     /// The contract is the one whose text names this car — see <see cref="FlexOfficeRules.ChooseContract"/>.
     /// Contracts checked but not used are deleted. Returns false if the user chose to stop.
     /// </summary>
+    /// <summary>
+    /// Copies a freshly downloaded file into Downloads under a name no other file has ("name (1).pdf" when
+    /// taken), so an older file with the same name is never used instead of it.
+    /// </summary>
+    private static string CopyToDownloads(string source)
+    {
+        var folder = FileFinder.DownloadsPath;
+        var name = Path.GetFileNameWithoutExtension(source);
+        var ext = Path.GetExtension(source);
+        var target = Path.Combine(folder, name + ext);
+        for (var i = 1; File.Exists(target); i++)
+            target = Path.Combine(folder, $"{name} ({i}){ext}");
+        Directory.CreateDirectory(folder);
+        File.Copy(source, target);
+        return target;
+    }
+
     public async Task<bool> DownloadFlexFilesAsync(DriverFormViewModel view, Func<IDisposable> showLoading, CancellationToken ct = default)
     {
         var plan = view.PendingFlexDownload;
@@ -150,8 +167,9 @@ public sealed class DriverLookupFlow(
                     AppLog.Info(DescribeContractChoice(plan, scanned, chosen, how));
                     if (chosen is not null)
                     {
-                        contractPath = Path.Combine(FileFinder.DownloadsPath, chosen.Document.FileName);
-                        if (!File.Exists(contractPath)) File.Copy(chosen.LocalPath, contractPath);
+                        // Always a new file: FlexOffice names are generic ("customerContract - <date> - …"), so a
+                        // file with the same name in Downloads may be another customer's contract.
+                        contractPath = CopyToDownloads(chosen.LocalPath);
                         view.ContractLink = contractPath;
                         downloaded.Add(UiText.ContractFromFlex(chosen.Document.AddedDate.ToString("dd/MM/yyyy"), how));
                     }
@@ -164,12 +182,12 @@ public sealed class DriverLookupFlow(
                 // 2. Handover / return forms.
                 if (plan.Pickup is not null && string.IsNullOrWhiteSpace(view.PickupLink))
                 {
-                    view.PickupLink = (await flexOffice.DownloadAsync(plan.Pickup, FileFinder.DownloadsPath, ct)).Path;
+                    view.PickupLink = CopyToDownloads((await flexOffice.DownloadAsync(plan.Pickup, Path.Combine(tempFolder, "pickup"), ct)).Path);
                     downloaded.Add("טופס מסירה");
                 }
                 if (plan.Return is not null && string.IsNullOrWhiteSpace(view.ReturnLink))
                 {
-                    view.ReturnLink = (await flexOffice.DownloadAsync(plan.Return, FileFinder.DownloadsPath, ct)).Path;
+                    view.ReturnLink = CopyToDownloads((await flexOffice.DownloadAsync(plan.Return, Path.Combine(tempFolder, "return"), ct)).Path);
                     downloaded.Add("טופס החזרה");
                 }
             }
