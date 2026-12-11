@@ -15,21 +15,37 @@ public sealed class TransferSession
 
     public ExternalReport? Current { get; private set; }
     public bool CreateCase { get; private set; }
+
+    /// <summary>Fines whose customer isn't found (or is ambiguous) are skipped instead of stopping on the case page.</summary>
+    public bool SkipUnclear { get; private set; }
+
     public int Done { get; private set; }
     public int Skipped { get; private set; }
 
+    /// <summary>Fines that already had a case (not continued to the driver / customer step).</summary>
+    public int Existing { get; private set; }
+    public int CasesCreated { get; private set; }
+    public int Review { get; private set; }
+
+    /// <summary>The run's id in the run log, and the current fine's log line.</summary>
+    public string RunId { get; private set; } = "";
+    public Runs.RunLogEntry? Entry { get; set; }
+
     /// <summary>"2/5" while a queue is running.</summary>
-    public string Position => Current is null ? "" : $"{Done + Skipped + 1}/{_total}";
+    public string Position => Current is null ? "" : $"{Done + Skipped + Existing + 1}/{_total}";
 
     public bool IsActive => Current is not null;
 
-    public void Start(IEnumerable<ExternalReport> reports, bool createCase)
+    public void Start(IEnumerable<ExternalReport> reports, bool createCase, bool skipUnclear = false)
     {
         _queue.Clear();
         foreach (var r in reports) _queue.Enqueue(r);
         _total = _queue.Count;
-        Done = Skipped = 0;
+        Done = Skipped = Existing = CasesCreated = Review = 0;
         CreateCase = createCase;
+        SkipUnclear = skipUnclear;
+        RunId = Runs.RunLog.NewRunId();
+        Entry = null;
         Current = null;
     }
 
@@ -42,11 +58,19 @@ public sealed class TransferSession
 
     public void MarkDone() => Done++;
     public void MarkSkipped() => Skipped++;
+    public void MarkExisting() => Existing++;
+    public void MarkCaseCreated() => CasesCreated++;
+    public void MarkReview() => Review++;
+
+    /// <summary>"הוסבו 3, קייסים חדשים 4, קיימים 1, דולגו 2, לבדיקה 1".</summary>
+    public string Summary =>
+        $"הוסבו {Done}, קייסים חדשים {CasesCreated}, קיימים {Existing}, דולגו {Skipped}, לבדיקה {Review}";
 
     public void Stop()
     {
         _queue.Clear();
         Current = null;
+        Entry = null;
     }
 
     /// <summary>

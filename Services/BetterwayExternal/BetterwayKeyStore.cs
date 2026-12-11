@@ -46,6 +46,13 @@ public sealed class BetterwayKeyStore(UserSettingsService settings)
         set => settings.SetSticky("Transfer.Source", value.ToString());
     }
 
+    /// <summary>Skip fines whose customer isn't found, or is ambiguous, in the automatic queue.</summary>
+    public bool SkipUnclearCustomers
+    {
+        get => settings.GetSticky("Transfer.SkipUnclear") == "1";
+        set => settings.SetSticky("Transfer.SkipUnclear", value ? "1" : "0");
+    }
+
     public BetterwayEnvironment Environment
     {
         get => Enum.TryParse<BetterwayEnvironment>(settings.GetSticky(EnvironmentSetting), out var e) ? e : BetterwayEnvironment.Sandbox;

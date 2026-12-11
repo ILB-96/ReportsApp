@@ -136,6 +136,10 @@ public partial class App : Application
                 services.AddHttpClient<IBetterwayExternalClient, BetterwayExternalClient>(c => c.Timeout = TimeSpan.FromMinutes(3));
                 services.AddSingleton<ITransferSubmissionService, TransferSubmissionService>();
                 services.AddSingleton<TransferSession>();
+                services.AddSingleton<Reports.Services.Email.CrmEmailSender>();
+                services.AddSingleton<Reports.Services.Runs.RunLog>();
+                services.AddSingleton<Reports.Services.Incident.AutoCaseService>();
+                services.AddSingleton<Reports.Tabs.RunLog.RunLogPage>();
                 services.AddSingleton<TransferFlow>();
                 services.AddSingleton<Reports.Services.FlexOffice.FlexCustomerFinder>();
                 services.AddSingleton<TransferPage>();

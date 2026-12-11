@@ -30,6 +30,7 @@ public partial class MainWindow
         [typeof(Tabs.CreateDriver.DriverCustomerPage)] = ("נהג / לקוח", "נהג: יוצר נהג וחוזה ב-Betterway. לקוח: מסב את הדוח ללקוח דרך ה-API."),
         [typeof(Tabs.CreateIncident.CreateIncident)] = ("קייס דוח חניה", "מאחזר את פרטי הדוח ופותח קייס ב-CRM."),
         [typeof(Tabs.Transfer.TransferPage)] = ("הסבת דוחות", "דוחות שממתינים להסבה ב-Betterway: בחר דוחות, מצא את הלקוח, פתח קייס והסב."),
+        [typeof(Tabs.RunLog.RunLogPage)] = ("מעקב", "מה נעשה עם כל דוח בתורי ההסבה (קייס, מייל, נהג / לקוח), ותיבות המייל המשותפות."),
     };
 
     private readonly UserSettingsService _settings;

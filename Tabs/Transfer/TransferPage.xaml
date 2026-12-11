@@ -109,10 +109,15 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="CountText" VerticalAlignment="Center" Opacity="0.75"/>
-                    <CheckBox x:Name="ListCreateCase" Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center" IsChecked="True" Content="פתח קייס ב-CRM לכל דוח"/>
-                    <ui:Button x:Name="StartButton" Grid.Column="2" Margin="0" Height="36" VerticalAlignment="Center" Content="התחל עם הנבחרים" IsEnabled="False"
+                    <CheckBox x:Name="ListCreateCase" Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center" IsChecked="True"
+                              Content="פתח קייס ושלח מייל לכל דוח" ToolTip="קייס ב-CRM (אם אין כבר קייס לדוח) ומייל ללקוח מהתיבה המשותפת"/>
+                    <CheckBox x:Name="SkipUnclear" Grid.Column="2" Margin="0,0,12,0" VerticalAlignment="Center"
+                              Content="דלג על דוחות ללא לקוח / עם יותר מלקוח אחד" Click="SkipUnclear_Click"
+                              ToolTip="מסומן: דוח שהלקוח שלו לא נמצא ב-FlexOffice, או שנמצאו כמה, מדולג ונרשם בלשונית מעקב. לא מסומן: הדוח נפתח בדף הקייס."/>
+                    <ui:Button x:Name="StartButton" Grid.Column="3" Margin="0" Height="36" VerticalAlignment="Center" Content="התחל עם הנבחרים" IsEnabled="False"
                                Style="{StaticResource PrimaryActionButtonStyle}" MinWidth="200" Click="Start_Click"/>
                 </Grid>
             </Grid>

@@ -32,6 +32,8 @@ public partial class TransferPage : Page
     private int _muniColumnIndex;
     private bool _sourceReady;
 
+    private void SkipUnclear_Click(object sender, RoutedEventArgs e) => _keys.SkipUnclearCustomers = SkipUnclear.IsChecked == true;
+
     private bool IsWeb => _keys.TransferSource == ReportSource.Web;
 
     public TransferPage(
@@ -46,6 +48,7 @@ public partial class TransferPage : Page
         _betterway = betterway;
         _webReports = webReports;
         _keys = keys;
+        SkipUnclear.IsChecked = keys.SkipUnclearCustomers;
         _keysDialog = keysDialog;
         _flow = flow;
         _notifications = notifications;
@@ -303,7 +306,7 @@ public partial class TransferPage : Page
         var chosen = ReportList.Items.Cast<ExternalReport>().Where(r => ReportList.SelectedItems.Contains(r)).ToList();
         if (chosen.Count == 0) return;
         ReportList.SelectedItems.Clear();
-        await _flow.StartAsync(chosen, createCase: ListCreateCase.IsChecked == true);
+        await _flow.StartAsync(chosen, createCase: ListCreateCase.IsChecked == true, skipUnclear: SkipUnclear.IsChecked == true);
     }
 
     private async void OpenById_Click(object sender, RoutedEventArgs e) => await OpenByIdAsync();
@@ -355,7 +358,7 @@ public partial class TransferPage : Page
         }
 
         ReportIdBox.Text = string.Empty;
-        await _flow.StartAsync([report], createCase: IdCreateCase.IsChecked == true);
+        await _flow.StartAsync([report], createCase: IdCreateCase.IsChecked == true, skipUnclear: SkipUnclear.IsChecked == true);
     }
 
     private async void Keys_Click(object sender, RoutedEventArgs e)

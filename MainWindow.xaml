@@ -12,6 +12,7 @@
         xmlns:tabs.CreateAgreement="clr-namespace:Reports.Tabs.CreateAgreement"
         xmlns:tabs.CreateDeposition="clr-namespace:Reports.Tabs.CreateDeposition"
         xmlns:tabs.Transfer="clr-namespace:Reports.Tabs.Transfer"
+        xmlns:tabs.RunLog="clr-namespace:Reports.Tabs.RunLog"
         xmlns:tabs.CreateCustomer="clr-namespace:Reports.Tabs.CreateCustomer"
         FlowDirection="RightToLeft"
         Title="FinesDesk"
@@ -144,6 +145,15 @@
                                        TargetPageType="{x:Type tabs.Transfer:TransferPage}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="ArrowSwap20"/>
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+
+                <ui:NavigationViewItem Content="מעקב"
+                                       Tag="RunLog"
+                                       ToolTip="מה נעשה עם כל דוח בתורי ההסבה, ותיבות המייל המשותפות"
+                                       TargetPageType="{x:Type tabs.RunLog:RunLogPage}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="ClipboardTaskListLtr20"/>
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
             </ui:NavigationView.MenuItems>
