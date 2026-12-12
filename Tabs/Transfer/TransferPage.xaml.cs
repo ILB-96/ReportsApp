@@ -141,7 +141,7 @@ public partial class TransferPage : Page
         SelectAllBox.IsChecked = ticked == 0 ? false : ticked == shown.Count ? true : null;
     }
 
-    /// <summary>"כל הפרופילים" and every profile: all four from the website, those with keys from the API.</summary>
+    /// <summary>"פרופילים" (all) and every profile: all four from the website, those with keys from the API.</summary>
     private void FillProfiles()
     {
         var current = ProfileFilter.SelectedIndex > 0 && ProfileFilter.SelectedIndex < _profiles.Count
@@ -149,7 +149,7 @@ public partial class TransferPage : Page
             : null;
         var accounts = IsWeb ? Enum.GetValues<BetterwayAccount>().ToList() : _keys.ConfiguredAccounts().ToList();
         _profiles = [null, .. accounts.Select(a => (BetterwayAccount?)a)];
-        ProfileFilter.ItemsSource = _profiles.Select(a => a is { } x ? BetterwayKeyStore.AccountName(x) : "כל הפרופילים").ToList();
+        ProfileFilter.ItemsSource = _profiles.Select(a => a is { } x ? BetterwayKeyStore.AccountName(x) : "פרופילים").ToList();
         ProfileFilter.SelectedIndex = Math.Max(0, _profiles.IndexOf(current));
     }
 
@@ -337,7 +337,7 @@ public partial class TransferPage : Page
     {
         var web = IsWeb;
         ApiPanel.Visibility = web ? Visibility.Collapsed : Visibility.Visible;
-        ListTitle.Text = web ? "דוחות להסבה לנהג (Betterway)" : "דוחות שממתינים להסבה (API)";
+        ListTitle.Text = web ? "דוחות להסבת נהג" : "דוחות להסבת לקוח";
         StartButtonCaption = web ? "צור נהגים לנבחרים" : "התחל עם הנבחרים";
 
         var columns = ((GridView)ReportList.View).Columns;
