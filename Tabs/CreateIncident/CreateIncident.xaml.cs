@@ -29,6 +29,7 @@ public partial class CreateIncident : Page
     private readonly CreateDriverPage _driverPage;
     private readonly TransferSession _transfer;
     private readonly TransferFlow _transferFlow;
+    private readonly CaseDriverResolver _caseDrivers;
 
     /// <summary>The Betterway fine this case is opened for (null = an ordinary case).</summary>
     private ExternalReport? _transferReport;
@@ -49,9 +50,11 @@ public partial class CreateIncident : Page
         IBetterwayDriverSearch driverSearch,
         CreateDriverPage driverPage,
         TransferSession transfer,
-        TransferFlow transferFlow)
+        TransferFlow transferFlow,
+        CaseDriverResolver caseDrivers)
     {
         InitializeComponent();
+        _caseDrivers = caseDrivers;
 
         _incidentDraftService = incidentDraftService;
         _incidentSubmissionService = incidentSubmissionService;
@@ -255,13 +258,22 @@ public partial class CreateIncident : Page
         try
         {
             var request = View.ToSubmitRequest();
-            CaseSubmitResult? result;
+            CaseSubmitResult? result = null;
             string? existing;
+            // Never a second case for the same fine.
+            using (Loading.BeginScope(UiText.CreatingCase, UiText.MayTakeSeconds))
+                existing = await _incidentSubmissionService.FindExistingCaseAsync(request.Url, View.ReportNumber);
+
+            CaseDriver? driver = null;
+            if (existing is null)
+            {
+                var (proceed, chosen) = await ChooseCaseDriverAsync(request.Url);
+                if (!proceed) return;
+                driver = chosen;
+            }
+
             using (Loading.BeginScope(UiText.CreatingCase, UiText.MayTakeSeconds))
             {
-                // Never a second case for the same fine.
-                existing = await _incidentSubmissionService.FindExistingCaseAsync(request.Url, View.ReportNumber);
-                result = null;
                 if (existing is null)
                 {
                     var email = View.SendEmail
@@ -277,7 +289,7 @@ public partial class CreateIncident : Page
                             Amount: View.CostValue)
                         : null;
                     result = await _incidentSubmissionService.SubmitAsync(View.ToSubmission(), request, email,
-                        leasing: View.ServiceType is "colmobil" or "lease");
+                        leasing: View.ServiceType is "colmobil" or "lease", driver: driver);
                 }
             }
 
@@ -307,6 +319,35 @@ public partial class CreateIncident : Page
         {
             _notifications.Error(ex, UiText.SubmitFailed);
         }
+    }
+
+    /// <summary>
+    /// The responsible driver for a car-sharing case (not FlexOffice): the account's only driver, or the reservation's
+    /// driver; with several and no match, the user picks. False when the user closed the picker (nothing is sent).
+    /// </summary>
+    private async Task<(bool Proceed, CaseDriver? Driver)> ChooseCaseDriverAsync(string crmUrl)
+    {
+        if (View.ServiceType is "colmobil" or "lease" || string.IsNullOrWhiteSpace(View.AccountId)) return (true, null);
+
+        CaseDriverChoice choice;
+        try
+        {
+            using (Loading.BeginScope("מחפש את הנהג ב-CRM...", UiText.MayTakeSeconds))
+                choice = await _caseDrivers.ResolveAsync(crmUrl, View.AccountId, View.ReservationNumber);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(ex, "Finding the case driver");
+            _notifications.Warning("לא ניתן לבדוק את הנהגים ב-CRM. הקייס ייפתח בלי נהג.");
+            return (true, null);
+        }
+
+        if (choice.Chosen is not null || choice.Drivers.Count == 0) return (true, choice.Chosen);
+
+        var labels = choice.Drivers.Select(d => d.Label).Append("בלי נהג").ToList();
+        var picked = await _notifications.PickAsync("לא ברור מי הנהג בהזמנה. בחר נהג לקייס", labels);
+        if (picked is not { } index) return (false, null);
+        return (true, index < choice.Drivers.Count ? choice.Drivers[index] : null);
     }
 
     /// <summary>

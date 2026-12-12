@@ -123,6 +123,7 @@ public partial class App : Application
                 services.AddSingleton<IDriverDraftService, DriverDraftService>();
                 services.AddSingleton<IIncidentDraftService, IncidentDraftService>();
                 services.AddSingleton<IIncidentSubmissionService, IncidentSubmissionService>();
+                services.AddSingleton<CaseDriverResolver>();
                 services.AddSingleton<IAgreementSubmissionService, AgreementSubmissionService>();
                 services.AddSingleton<IAgreementDraftService, AgreementDraftService>();
                 

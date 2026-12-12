@@ -14,9 +14,12 @@ public interface IIncidentSubmissionService
     /// <summary>The link of a case that already has this fine number, or null.</summary>
     Task<string?> FindExistingCaseAsync(string crmUrl, string reportNumber, CancellationToken ct = default);
 
-    /// <summary>Opens the case (the browser is not opened) and, when <paramref name="email"/> is given, emails the customer.</summary>
+    /// <summary>
+    /// Opens the case (the browser is not opened) with <paramref name="driver"/> as the responsible driver and, when
+    /// <paramref name="email"/> is given, emails the customer (and the driver, when the driver's email differs).
+    /// </summary>
     Task<CaseSubmitResult?> SubmitAsync(ParkingFinePayload submission, CreateIncidentView.IncidentRequestData request,
-        FineEmailData? email, bool leasing, CancellationToken ct = default);
+        FineEmailData? email, bool leasing, CancellationToken ct = default, CaseDriver? driver = null);
 }
 
 public sealed class IncidentSubmissionService(ICrmBrandResolver brandResolver, CrmEmailSender emails)
@@ -30,8 +33,9 @@ public sealed class IncidentSubmissionService(ICrmBrandResolver brandResolver, C
     }
 
     public async Task<CaseSubmitResult?> SubmitAsync(ParkingFinePayload submission, CreateIncidentView.IncidentRequestData request,
-        FineEmailData? email, bool leasing, CancellationToken ct = default)
+        FineEmailData? email, bool leasing, CancellationToken ct = default, CaseDriver? driver = null)
     {
+        if (driver is not null) submission = submission with { DriverContactId = driver.Id.ToString() };
         var brand = Brand(request.Url);
         using var crm = emails.Connect(brand);
 
@@ -40,22 +44,27 @@ public sealed class IncidentSubmissionService(ICrmBrandResolver brandResolver, C
 
         var caseUrl = crm.RecordUrl("incident", incidentId.Value.ToString());
         var customerUrl = string.IsNullOrWhiteSpace(submission.AccountId) ? "" : crm.RecordUrl("account", submission.AccountId);
-        var note = email is null ? "" : await EmailAsync(crm, brand, submission.AccountId ?? "", incidentId.Value, email, leasing, ct);
+        var note = email is null ? "" : await EmailAsync(crm, brand, submission.AccountId ?? "", incidentId.Value, email, leasing, driver, ct);
         return new CaseSubmitResult(caseUrl, customerUrl, note);
     }
 
     private async Task<string> EmailAsync(CrmApi crm, string brand, string accountId, Guid incidentId, FineEmailData data,
-        bool leasing, CancellationToken ct)
+        bool leasing, CaseDriver? driver, CancellationToken ct)
     {
         try
         {
             var account = await crm.GetAccountAsync(accountId.Trim(), ct);
-            if (string.IsNullOrWhiteSpace(account.GetFirstNonEmpty("emailaddress1", "emailaddress2")))
+            var customerEmail = account.GetFirstNonEmpty("emailaddress1", "emailaddress2").Trim();
+            if (customerEmail.Length == 0)
                 return "לא נשלח: אין מייל ללקוח ב-CRM";
 
             var email = FineEmailTemplates.Build(data with { FullName = account.GetFirstNonEmpty("name", "fullname") }, brand, leasing);
-            await emails.SendToCustomerAsync(crm, brand, "accounts", accountId.Trim(), incidentId, email, ct);
-            return $"נשלח: {email.Title}";
+            // A driver with an email of their own gets the same email.
+            var toDriver = driver is not null && driver.Email.Length > 0
+                && !string.Equals(driver.Email.Trim(), customerEmail, StringComparison.OrdinalIgnoreCase);
+            await emails.SendToCustomerAsync(crm, brand, "accounts", accountId.Trim(), incidentId, email, ct,
+                toDriver ? [("contacts", driver!.Id.ToString())] : null);
+            return toDriver ? $"נשלח: {email.Title} (גם לנהג)" : $"נשלח: {email.Title}";
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -47,10 +47,10 @@ public sealed class CrmEmailSender(ICrmBrandResolver brands, ICrmCookieProvider 
 
     /// <summary>Sends a fine email to the customer, regarding the case. Throws when the brand has no inbox set.</summary>
     public Task SendToCustomerAsync(CrmApi crm, string brand, string customerEntitySet, string customerId, Guid incidentId,
-        FineEmail email, CancellationToken ct = default)
+        FineEmail email, CancellationToken ct = default, IReadOnlyList<(string EntitySet, string Id)>? alsoTo = null)
     {
         var inbox = InboxFor(brand) ?? throw new UserFacingException($"לא נבחרה תיבת מייל משותפת ל{BrandName(brand)} (בלשונית מעקב).");
-        return crm.SendEmailAsync(inbox.Id, customerEntitySet, customerId, incidentId, email.Subject, email.Html, email.Images, ct);
+        return crm.SendEmailAsync(inbox.Id, customerEntitySet, customerId, incidentId, email.Subject, email.Html, email.Images, ct, alsoTo);
     }
 
     /// <summary>Sends every template, filled with a made-up fine, from the brand's inbox to the signed-in CRM user.</summary>

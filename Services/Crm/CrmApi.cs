@@ -18,7 +18,33 @@ public sealed class CrmApi(HttpClient http) : IDisposable
         => GetAsync($"/api/data/v9.0/contacts({accountId})", "account.json", ct);
 
     public Task<Guid?> CreateParkingFineIncidentAsync(ParkingFinePayload payload, CancellationToken ct = default)
-        => PostIncidentAsync(BuildParkingFineIncidentPayload(payload), ct);
+    {
+        var body = BuildParkingFineIncidentPayload(payload);
+        if (Guid.TryParse(payload.DriverContactId, out var driver))
+            body["c2g_ResponsibleDriver@odata.bind"] = $"/contacts({driver})";
+        return PostIncidentAsync(body, ct);
+    }
+
+    /// <summary>The account's active drivers: contacts whose member or parent customer is the account.</summary>
+    public async Task<IReadOnlyList<Reports.Services.Incident.CaseDriver>> GetAccountDriversAsync(string accountId, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(accountId.Trim('{', '}'), out var id)) return [];
+        var filter = Uri.EscapeDataString($"statecode eq 0 and (_c2g_lookupmember_value eq {id} or _parentcustomerid_value eq {id})");
+        using var doc = await GetDocumentAsync(
+            $"/api/data/v9.0/contacts?$select=contactid,fullname,emailaddress1,emailaddress2,c2g_idno,c2g_driverno,c2g_drivinglicenseno&$filter={filter}&$top=50", ct).ConfigureAwait(false);
+        static string S(JsonElement row, string name) =>
+            row.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()?.Trim() ?? "" : "";
+        var drivers = new List<Reports.Services.Incident.CaseDriver>();
+        foreach (var row in doc.RootElement.GetProperty("value").EnumerateArray())
+        {
+            if (!Guid.TryParse(S(row, "contactid"), out var contactId)) continue;
+            var email = S(row, "emailaddress2");
+            if (email.Length == 0) email = S(row, "emailaddress1");
+            drivers.Add(new(contactId, S(row, "fullname"), email,
+                S(row, "c2g_idno").DigitsOnly(), S(row, "c2g_driverno").DigitsOnly(), S(row, "c2g_drivinglicenseno").DigitsOnly()));
+        }
+        return drivers;
+    }
 
     public Task<Dictionary<string, object>?> GetVehicleByPlateAsync(string licensePlate, CancellationToken ct = default)
     {
@@ -89,24 +115,30 @@ public sealed class CrmApi(HttpClient http) : IDisposable
     /// </summary>
     public async Task<Guid> SendEmailAsync(Guid fromQueueId, string toEntitySet, string toId, Guid? regardingIncidentId,
         string subject, string html, IReadOnlyList<(string ContentId, string FileName, byte[] Bytes)> inlineImages,
-        CancellationToken ct = default)
+        CancellationToken ct = default, IReadOnlyList<(string EntitySet, string Id)>? alsoTo = null)
     {
-        var toBind = toEntitySet switch
+        static Dictionary<string, object> To(string entitySet, string id)
         {
-            "accounts" => "partyid_account@odata.bind",
-            "contacts" => "partyid_contact@odata.bind",
-            "systemusers" => "partyid_systemuser@odata.bind",
-            _ => throw new ArgumentException($"Unsupported recipient {toEntitySet}"),
+            var bind = entitySet switch
+            {
+                "accounts" => "partyid_account@odata.bind",
+                "contacts" => "partyid_contact@odata.bind",
+                "systemusers" => "partyid_systemuser@odata.bind",
+                _ => throw new ArgumentException($"Unsupported recipient {entitySet}"),
+            };
+            return new Dictionary<string, object> { [bind] = $"/{entitySet}({id.Trim('{', '}')})", ["participationtypemask"] = 2 };
+        }
+        var parties = new List<object>
+        {
+            new Dictionary<string, object> { ["partyid_queue@odata.bind"] = $"/queues({fromQueueId})", ["participationtypemask"] = 1 },
+            To(toEntitySet, toId),
         };
+        foreach (var (set, id) in alsoTo ?? []) parties.Add(To(set, id));
         var email = new Dictionary<string, object?>
         {
             ["subject"] = subject,
             ["description"] = html,
-            ["email_activity_parties"] = new object[]
-            {
-                new Dictionary<string, object> { ["partyid_queue@odata.bind"] = $"/queues({fromQueueId})", ["participationtypemask"] = 1 },
-                new Dictionary<string, object> { [toBind] = $"/{toEntitySet}({toId.Trim('{', '}')})", ["participationtypemask"] = 2 },
-            },
+            ["email_activity_parties"] = parties,
         };
         if (regardingIncidentId is { } incident)
             email["regardingobjectid_incident_email@odata.bind"] = $"/incidents({incident})";
