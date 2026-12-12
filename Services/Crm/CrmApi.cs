@@ -21,7 +21,11 @@ public sealed class CrmApi(HttpClient http) : IDisposable
     {
         var body = BuildParkingFineIncidentPayload(payload);
         if (Guid.TryParse(payload.DriverContactId, out var driver))
+        {
+            // Both "Responsible Driver" and the form's "Driver" (primarycontactid) hold the same contact.
             body["c2g_ResponsibleDriver@odata.bind"] = $"/contacts({driver})";
+            body["primarycontactid@odata.bind"] = $"/contacts({driver})";
+        }
         return PostIncidentAsync(body, ct);
     }
 
