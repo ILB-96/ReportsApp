@@ -70,7 +70,8 @@ public sealed class CustomerDocuments(
     public async Task<string?> ConvertOrMoveAsync(string? link, string pdfName, string accountFolder, CancellationToken ct)
     {
         var cleaned = Clean(link);
-        var pdf = await FileDownloader.ImageToPdfAsync(cleaned, Path.Combine(accountFolder, pdfName), deleteOriginal: true, ct);
+        // A PDF is moved in under the target name too, not only a converted image.
+        var pdf = await FileDownloader.ToPdfAsync(cleaned, Path.Combine(accountFolder, pdfName), ct);
         return string.IsNullOrWhiteSpace(pdf)
             ? await fileDownloader.MoveIfExistsAsync(cleaned, accountFolder, ct)
             : pdf;

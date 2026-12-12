@@ -324,9 +324,8 @@ public sealed class DriverSubmissionService(
         await fileDownloader.DownloadAsPdfAsync(links.Passport, "passport", accountFolder, ct);
         await documents.CombinePassportWithEmailAsync(accountFolder, submission.Email, ct);
 
-        await fileDownloader.ImageToPdfAsync(links.Customer.Replace("\"", ""), Path.Combine(accountFolder, "customer.pdf"),
-            deleteOriginal: true, ct);
-        await fileDownloader.MoveIfExistsAsync(links.Customer.Replace("\"", ""), accountFolder, ct);
+        // The customer document becomes customer.pdf, a PDF as well as an image.
+        await fileDownloader.DownloadAsPdfAsync(links.Customer, "customer", accountFolder, ct);
         // What actually went into contract.pdf, in order — reported to the user.
         var parts = new List<(string Label, int Pages)>();
         void AddPart(string? path, string label)
