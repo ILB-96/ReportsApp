@@ -26,6 +26,7 @@ public partial class CreateDriverPage : Page
     private readonly FlexCustomerFinder _finder;
     private readonly TransferSession _session;
     private readonly TransferFlow _flow;
+    private readonly IBetterwayDriverTransfer _driverTransfer;
     private bool _isFetching;
     private bool _isPreparing;
 
@@ -45,7 +46,8 @@ public partial class CreateDriverPage : Page
         INotificationService notifications,
         FlexCustomerFinder finder,
         TransferSession session,
-        TransferFlow flow)
+        TransferFlow flow,
+        IBetterwayDriverTransfer driverTransfer)
     {
         InitializeComponent();
 
@@ -57,6 +59,7 @@ public partial class CreateDriverPage : Page
         _finder = finder;
         _session = session;
         _flow = flow;
+        _driverTransfer = driverTransfer;
 
         ServiceTypes = _brandResolver.ServiceTypes;
         SyncStore = syncStore;
@@ -138,6 +141,7 @@ public partial class CreateDriverPage : Page
     {
         if (_isFetching) return;
         _isFetching = true;
+        FineContract? settled = null;
         try
         {
             using var scope = Loading.BeginScope(UiText.FetchingDriver, UiText.MayTakeSeconds, cancelable: true);
@@ -185,19 +189,34 @@ public partial class CreateDriverPage : Page
                     _notifications.Info($"נמצא לקוח קיים ב: {string.Join(", ", clients.ProfilesWithMatch)}.");
             }
 
-            await _lookup.FillCompanyAddressAsync(View, ct);
-            await _lookup.ApplySourceAsync(View, ct, planDownloads: true, knownSubscription: subscription);
-            ct.ThrowIfCancellationRequested();
-            GoTo(DriverFormViewModel.DriverStep);
+            // A website fine in the queue may already have a driver contract: nothing to create then.
+            if (InQueue && _report is { Source: ReportSource.Web } webFine)
+            {
+                var contract = await _driverTransfer.CheckContractAsync(webFine, View.DriverId, ct);
+                if (contract.State is FineContractState.SameDriver or FineContractState.OtherDriver) settled = contract;
+                else if (contract.State == FineContractState.Unknown)
+                    _notifications.Warning($"{contract.Note}. בדוק את הדוח ב-Betterway לפני יצירת הנהג.");
+            }
+
+            if (settled is null)
+            {
+                await _lookup.FillCompanyAddressAsync(View, ct);
+                await _lookup.ApplySourceAsync(View, ct, planDownloads: true, knownSubscription: subscription);
+                ct.ThrowIfCancellationRequested();
+                GoTo(DriverFormViewModel.DriverStep);
+            }
         }
         catch (Exception ex)
         {
+            settled = null;
             _notifications.Error(ex, UiText.FetchFailed);
         }
         finally
         {
             _isFetching = false;
         }
+
+        if (settled is not null) await SettleExistingContractAsync(settled);
     }
 
     /// <summary>Rental step → documents: everything the driver will get is built and shown, nothing is sent.</summary>
@@ -322,9 +341,23 @@ public partial class CreateDriverPage : Page
 
             DriverResultMessages.Report(_notifications, result,
                 _report is { } fine ? $"{UiText.DriverCreated} דוח {fine.ReportNumber} ({fine.AccountName})." : UiText.DriverCreated);
-            var inQueue = _report is not null && ReferenceEquals(_session.Current, _report);
+            var inQueue = InQueue;
+            var report = _report;
+
+            // The driver now has a contract covering the fine: the transfer goes to the driver (not the customer).
+            var driverLog = "נוצר נהג";
+            if (report is { Source: ReportSource.Web })
+            {
+                (bool Sent, string Note) transfer;
+                using (Loading.BeginScope("שולח הסבה לנהג ב-Betterway", UiText.MayTakeSeconds))
+                    transfer = await _driverTransfer.SendToDriverAsync(report);
+                if (transfer.Sent) _notifications.Success($"נשלחה הסבה לנהג לדוח {report.ReportNumber}.");
+                else _notifications.Warning($"ההסבה לנהג לדוח {report.ReportNumber} {transfer.Note}. שלח אותה מ-Betterway.");
+                driverLog = $"נוצר נהג, {transfer.Note}";
+            }
+
             Reset();
-            if (inQueue) await _flow.TransferredAsync();
+            if (inQueue) await _flow.TransferredAsync(driverLog);
         }
         catch (UserFacingException ex)
         {
@@ -336,6 +369,35 @@ public partial class CreateDriverPage : Page
         {
             _notifications.Error(ex, UiText.SubmitFailed);
         }
+    }
+
+    private bool InQueue => _report is not null && ReferenceEquals(_session.Current, _report);
+
+    /// <summary>
+    /// The fine already has a driver contract. The same driver: no driver to create, the transfer to the driver
+    /// is sent. Another driver: creating a contract would always fail, so the fine is skipped and logged.
+    /// </summary>
+    private async Task SettleExistingContractAsync(FineContract contract)
+    {
+        if (_report is not { } report || !InQueue) return;
+        if (contract.State == FineContractState.SameDriver)
+        {
+            (bool Sent, string Note) transfer;
+            using (Loading.BeginScope("לדוח כבר יש חוזה של הנהג: שולח הסבה לנהג", UiText.MayTakeSeconds))
+                transfer = await _driverTransfer.SendToDriverAsync(report);
+            AppLog.Info($"Report {report.Id}: same driver's contract exists; transfer {(transfer.Sent ? "sent" : "not sent")}.");
+            if (transfer.Sent) _notifications.Success($"לדוח {report.ReportNumber} כבר יש חוזה של הנהג: נשלחה הסבה לנהג.");
+            else _notifications.Warning($"לדוח {report.ReportNumber} כבר יש חוזה של הנהג, אבל ההסבה {transfer.Note}.");
+            Reset();
+            await _flow.TransferredAsync($"חוזה קיים לאותו נהג, {transfer.Note}");
+            return;
+        }
+
+        AppLog.Info($"Report {report.Id}: another driver's contract covers the fine, skipped.");
+        _notifications.Warning($"לדוח {report.ReportNumber} כבר יש חוזה של נהג אחר: הנהג לא נוצר, הדוח דולג (רשום במעקב).");
+        Reset();
+        await _flow.DriverSkippedAsync("דולג: חוזה של נהג אחר",
+            contract.DriverName.Length > 0 ? $"לדוח כבר יש חוזה נהג של {contract.DriverName}" : "לדוח כבר יש חוזה של נהג אחר");
     }
 
     private async void Skip_Click(object sender, RoutedEventArgs e)

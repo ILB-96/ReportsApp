@@ -56,11 +56,24 @@ public sealed class TransferFlow(
         return OpenNextAsync();
     }
 
-    /// <summary>The current fine was transferred.</summary>
-    public Task TransferredAsync()
+    /// <summary>The current fine was transferred; <paramref name="driver"/> says how (for the run log).</summary>
+    public Task TransferredAsync(string driver = "הוסב")
     {
-        UpdateEntry(e => e.Driver = "הוסב");
+        UpdateEntry(e => e.Driver = driver);
         session.MarkDone();
+        return OpenNextAsync();
+    }
+
+    /// <summary>The driver step can't be done for the current fine (another driver's contract): logged, next fine.</summary>
+    public Task DriverSkippedAsync(string driver, string note)
+    {
+        if (session.Current is { } r) AppLog.Info($"Transfer skipped by the driver step: report {r.Id}");
+        UpdateEntry(e =>
+        {
+            e.Driver = driver;
+            e.Message = string.IsNullOrEmpty(e.Message) ? note : $"{e.Message}; {note}";
+        });
+        session.MarkSkipped();
         return OpenNextAsync();
     }
 

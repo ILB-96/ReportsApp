@@ -42,7 +42,9 @@ public sealed class RunLogEntry
     /// <summary>Anything that needs a person: review, skips, errors, an email that wasn't sent.</summary>
     public bool HasIssue => Outcome is not (RunOutcome.CaseCreated or RunOutcome.CaseExists or RunOutcome.NoCase)
                             || Email.StartsWith("לא נשלח", StringComparison.Ordinal)
-                            || Driver.StartsWith("שגיאה", StringComparison.Ordinal);
+                            || Driver.StartsWith("שגיאה", StringComparison.Ordinal)
+                            || Driver.StartsWith("דולג:", StringComparison.Ordinal)
+                            || Driver.Contains("לא נשלח", StringComparison.Ordinal);
 }
 
 /// <summary>
