@@ -202,11 +202,10 @@ public sealed class DriverLookupFlow(
             view.PendingFlexDownload = null;
             if (downloaded.Count > 0) notifications.Info(UiText.FlexDownloaded(downloaded));
 
+            // A contract naming no plate, chosen by the handover date, is used without asking (the documents step
+            // shows which contract it is). Only a missing contract still asks.
             return match switch
             {
-                ContractMatch.NoPlateClosestToHandover => await notifications.ConfirmAsync(
-                    UiText.ContractUnconfirmedTitle, UiText.ContractUnconfirmed(Path.GetFileName(view.ContractLink)),
-                    UiText.ContinueAnyway, UiText.Cancel),
                 ContractMatch.NotFound => await notifications.ConfirmAsync(
                     UiText.ContractNotFoundTitle, UiText.ContractNotFoundForPlate(plan.Plate),
                     UiText.ContinueWithoutContract, UiText.Cancel),

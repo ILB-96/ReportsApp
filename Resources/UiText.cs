@@ -207,9 +207,6 @@ public static class UiText
         Reports.Services.FlexOffice.ContractMatch.ByPlate => $"חוזה מ-{date} (כולל את לוחית הרכב)",
         _ => $"חוזה מ-{date} (ללא לוחית — לפי תאריך המסירה)",
     };
-    public const string ContractUnconfirmedTitle = "החוזה לא אומת לפי לוחית";
-    public static string ContractUnconfirmed(string fileName) =>
-        $"אף חוזה במנוי לא כולל את לוחית הרכב. נבחר \"{fileName}\" — חוזה בלי לוחית, הקרוב ביותר לתאריך המסירה. בדוק אותו לפני שממשיכים.";
     public const string ContractNotFoundTitle = "לא נמצא חוזה לרכב";
     public static string ContractNotFoundForPlate(string plate) =>
         $"אף חוזה במנוי לא שייך לרכב {plate} (החוזים כוללים לוחיות של רכבים אחרים). אפשר להמשיך בלי חוזה ולהוסיף אותו ידנית.";
