@@ -312,58 +312,6 @@ public partial class TransferPage : Page
         await _flow.StartAsync(chosen, createCase: ListCreateCase.IsChecked == true, skipUnclear: SkipUnclear.IsChecked == true);
     }
 
-    private async void OpenById_Click(object sender, RoutedEventArgs e) => await OpenByIdAsync();
-
-    private async void ReportIdBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter) return;
-        e.Handled = true;
-        await OpenByIdAsync();
-    }
-
-    private async Task OpenByIdAsync()
-    {
-        var text = ReportIdBox.Text.Trim();
-        if (text.Length == 0)
-        {
-            _notifications.Warning("הזן מזהה Betterway או מספר דוח.");
-            return;
-        }
-
-        ExternalReport? report;
-        try
-        {
-            if (IsWeb)
-            {
-                // The website list is the search: by Betterway ID, report number or municipality ID.
-                if (_all.Count == 0) await RefreshAsync();
-                report = _all.FirstOrDefault(r =>
-                    r.Id.ToString() == text ||
-                    string.Equals(r.ReportNumber, text, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(r.MunicipalityId, text, StringComparison.OrdinalIgnoreCase));
-            }
-            else
-            {
-                using var scope = Loading.BeginScope("מחפש את הדוח ב-Betterway...", "", cancelable: true);
-                report = await _betterway.FindReportAsync(text, scope.Token);
-            }
-        }
-        catch (Exception ex)
-        {
-            _notifications.Error(ex, "חיפוש הדוח ב-Betterway נכשל.");
-            return;
-        }
-
-        if (report is null)
-        {
-            _notifications.Warning($"הדוח {text} לא נמצא ברשימת הדוחות שממתינים להסבה (כולל נדחו) באף פרופיל.");
-            return;
-        }
-
-        ReportIdBox.Text = string.Empty;
-        await _flow.StartAsync([report], createCase: IdCreateCase.IsChecked == true, skipUnclear: SkipUnclear.IsChecked == true);
-    }
-
     private async void Keys_Click(object sender, RoutedEventArgs e)
     {
         if (!await _keysDialog.ShowAsync()) return;
@@ -390,7 +338,6 @@ public partial class TransferPage : Page
         var web = IsWeb;
         ApiPanel.Visibility = web ? Visibility.Collapsed : Visibility.Visible;
         ListTitle.Text = web ? "דוחות להסבה לנהג (Betterway)" : "דוחות שממתינים להסבה (API)";
-        ReportIdBox.PlaceholderText = web ? "מזהה Betterway, מספר דוח או מזהה עיריה" : "מזהה Betterway או מספר הדוח";
         StartButtonCaption = web ? "צור נהגים לנבחרים" : "התחל עם הנבחרים";
 
         var columns = ((GridView)ReportList.View).Columns;

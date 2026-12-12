@@ -17,22 +17,10 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- By report ID -->
+        <!-- Source -->
         <ui:Card Padding="16" Margin="0,0,0,10" Background="Transparent">
             <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="260"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource GridLabelStyle}" Margin="0,0,12,0" Text="לפי מספר דוח"/>
-                <ui:TextBox x:Name="ReportIdBox" Grid.Column="1" Margin="0" Height="36" VerticalAlignment="Center" VerticalContentAlignment="Center" PlaceholderText="מזהה Betterway או מספר הדוח" KeyDown="ReportIdBox_KeyDown"/>
-                <CheckBox x:Name="IdCreateCase" Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" Content="פתח גם קייס ב-CRM"/>
-                <ui:Button Grid.Column="3" Margin="12,0,0,0" Height="36" VerticalAlignment="Center" Content="פתח" Style="{StaticResource PrimaryActionButtonStyle}" MinWidth="90" Click="OpenById_Click"/>
-                <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" Text="מקור"/>
                     <ComboBox x:Name="SourceBox" Height="36" MinWidth="170" VerticalAlignment="Center" VerticalContentAlignment="Center" SelectionChanged="SourceBox_SelectionChanged">
                         <ComboBoxItem Content="Betterway (נהג)"/>
@@ -105,7 +93,7 @@
                             <GridViewColumn Header="מספר דוח" Width="130" DisplayMemberBinding="{Binding ReportNumber}"/>
                             <GridViewColumn Header="רכב" Width="95" DisplayMemberBinding="{Binding PlateNumber}"/>
                             <GridViewColumn x:Name="CustomerColumn" Header="לקוח" Width="160" DisplayMemberBinding="{Binding CustomerName}"/>
-                            <GridViewColumn x:Name="DriverColumn" Header="נהג" Width="140" DisplayMemberBinding="{Binding DriverName}"/>
+                            <GridViewColumn x:Name="DriverColumn" Header="נהג" Width="50" DisplayMemberBinding="{Binding DriverName}"/>
                             <GridViewColumn x:Name="MuniColumn" Header="מזהה עיריה" Width="110" DisplayMemberBinding="{Binding MunicipalityId}"/>
                             <GridViewColumn Header="זמן הדוח" Width="130" DisplayMemberBinding="{Binding DateText}"/>
                             <GridViewColumn Header="רשות" Width="130" DisplayMemberBinding="{Binding Municipality}"/>
