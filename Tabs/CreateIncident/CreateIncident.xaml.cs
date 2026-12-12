@@ -79,41 +79,66 @@ public partial class CreateIncident : Page
 
         try
         {
-            using var scope = Loading.BeginScope(UiText.FetchingCase, UiText.MayTakeSeconds, cancelable: true);
-            var ct = scope.Token;
-
-            var request = View.ToDraftRequest();
-
-            // No CRM link: the customer is found in FlexOffice by the car and the fine's time, and the
-            // subscription's own CRM link is used. A pasted link always wins.
-            (FlexSubscriptionTab Tab, bool FoundByLookup)? foundInFlex = null;
-            if (string.IsNullOrWhiteSpace(request.Url))
+            string? existing;
+            using (var scope = Loading.BeginScope(UiText.FetchingCase, UiText.MayTakeSeconds, cancelable: true))
             {
-                var (tab, foundByLookup, crmLink) = await FindCustomerInFlexOfficeAsync(request.Data, ct);
-                foundInFlex = (tab, foundByLookup);
-                request = new CreateIncidentView.IncidentRequestData { Url = crmLink, Data = request.Data };
-                View.Url = crmLink;
+                var ct = scope.Token;
+                var request = View.ToDraftRequest();
+
+                // No CRM link: the customer is found in FlexOffice by the car and the fine's time, and the
+                // subscription's own CRM link is used. A pasted link always wins.
+                (FlexSubscriptionTab Tab, bool FoundByLookup)? foundInFlex = null;
+                if (string.IsNullOrWhiteSpace(request.Url))
+                {
+                    var (tab, foundByLookup, crmLink) = await FindCustomerInFlexOfficeAsync(request.Data, ct);
+                    foundInFlex = (tab, foundByLookup);
+                    request = new CreateIncidentView.IncidentRequestData { Url = crmLink, Data = request.Data };
+                    View.Url = crmLink;
+                }
+
+                var draft = await _incidentDraftService.LoadDraftAsync(request, ct);
+                ct.ThrowIfCancellationRequested();
+
+                if (draft is null)
+                    throw new UserFacingException("לא נמצאו פרטי דוח בטקסט שהודבק. בדוק את הטקסט ונסה שוב.");
+
+                // A case for this fine already exists: stop here (sending checks again).
+                existing = await FindExistingCaseQuietlyAsync(request.Url, draft.ReportNumber, ct);
+                if (existing is null)
+                {
+                    View.DropFlexOffice();   // nothing from a previous case's subscription may carry over
+                    View.FillFromDraft(draft);
+                    View.RememberFetch(request.Url, _brandResolver.ServiceTypeFromUrl(request.Url));
+                    View.CustomerName = await _incidentDraftService.GetCustomerNameAsync(request.Url, View.AccountId, ct);
+                    if (foundInFlex is { } found)
+                        ApplySubscription(found.Tab, found.FoundByLookup);
+                    else
+                        await ApplySourceAsync(ct);
+                    GoTo(1);
+                }
             }
 
-            var draft = await _incidentDraftService.LoadDraftAsync(request, ct);
-            ct.ThrowIfCancellationRequested();
-
-            if (draft is null)
-                throw new UserFacingException("לא נמצאו פרטי דוח בטקסט שהודבק. בדוק את הטקסט ונסה שוב.");
-
-            View.DropFlexOffice();   // nothing from a previous case's subscription may carry over
-            View.FillFromDraft(draft);
-            View.RememberFetch(request.Url, _brandResolver.ServiceTypeFromUrl(request.Url));
-            View.CustomerName = await _incidentDraftService.GetCustomerNameAsync(request.Url, View.AccountId, ct);
-            if (foundInFlex is { } found)
-                ApplySubscription(found.Tab, found.FoundByLookup);
-            else
-                await ApplySourceAsync(ct);
-            GoTo(1);
+            if (existing is not null)
+                await CaseAlreadyExistsAsync(existing);
         }
         catch (Exception ex)
         {
             _notifications.Error(ex, UiText.FetchFailed);
+        }
+    }
+
+    /// <summary>The existing case's link, or null; a failed check doesn't block fetching.</summary>
+    private async Task<string?> FindExistingCaseQuietlyAsync(string crmUrl, string? reportNumber, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(reportNumber)) return null;
+        try
+        {
+            return await _incidentSubmissionService.FindExistingCaseAsync(crmUrl, reportNumber, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Error(ex, "Existing-case check on fetch");
+            return null;
         }
     }
 
