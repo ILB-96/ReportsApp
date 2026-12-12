@@ -275,24 +275,45 @@ public sealed class DriverLookupFlow(
     /// Searches Betterway by phone. One hit is used automatically (with a short notice);
     /// several hits open a picker. Returns null when nothing was found or the user skipped the picker.
     /// </summary>
-    public async Task<DriverSearchHit?> FindExistingDriverAsync(string? phone, CancellationToken ct = default)
+    /// <summary>
+    /// The Betterway driver with this phone. With several, the one in <paramref name="serviceType"/>'s profile (the
+    /// profile the fine came from) is taken without asking; the user picks only when that profile has none, or
+    /// more than one.
+    /// </summary>
+    public async Task<DriverSearchHit?> FindExistingDriverAsync(string? phone, CancellationToken ct = default,
+        string? serviceType = null)
     {
         if (string.IsNullOrWhiteSpace(phone)) return null;
 
         var result = await driverSearch.SearchAllProfilesAsync(phone.Trim(), ct);
         ct.ThrowIfCancellationRequested();
 
-        switch (result.AllHits.Count)
+        BetterwayProfile? preferred = null;
+        try { if (!string.IsNullOrWhiteSpace(serviceType)) preferred = BetterwayProfileResolver.Resolve(serviceType); }
+        catch (InvalidOperationException) { }
+        var inProfile = preferred is { } p ? result.AllHits.Where(h => h.Profile == p).ToList() : [];
+
+        if (result.AllHits.Count > 1 && inProfile.Count == 1)
+        {
+            AppLog.Info($"{result.AllHits.Count} drivers found; the one in {preferred} (the fine's profile) was taken.");
+            notifications.Info(UiText.DriverFoundIn(inProfile[0].Profile.ToString()));
+            return inProfile[0];
+        }
+
+        // Several in the fine's own profile: the choice is among those.
+        var hits = inProfile.Count > 1 ? inProfile : result.AllHits.ToList();
+
+        switch (hits.Count)
         {
             case 0:
                 return null;
 
             case 1:
                 notifications.Info(UiText.DriverFoundIn(string.Join(", ", result.ProfilesWithMatch)));
-                return result.AllHits[0];
+                return hits[0];
 
             default:
-                var labels = result.AllHits
+                var labels = hits
                     .Select(h => $"{h.Profile} — {h.Driver.Name} (ת.ז. {h.Driver.IdNumber})")
                     .ToList();
                 var index = await notifications.PickAsync(UiText.PickDriverTitle, labels);
@@ -301,7 +322,7 @@ public sealed class DriverLookupFlow(
                     notifications.Info(UiText.DriverPickCancelled);
                     return null;
                 }
-                return result.AllHits[index.Value];
+                return hits[index.Value];
         }
     }
 }

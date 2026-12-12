@@ -87,7 +87,8 @@
                 <TextBlock Grid.Row="4" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="מספר דוח"/></TextBlock>
                 <ui:TextBox Grid.Row="4" Grid.Column="1" Text="{Binding View.ReportNumber, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                 <TextBlock Grid.Row="4" Grid.Column="3" Style="{StaticResource GridLabelStyle}"><Run Text="סוג שירות"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
-                <controls:FuzzyUrlComboBox Grid.Row="4" Grid.Column="4" ItemsSource="{Binding ServiceTypes}" Text="{Binding View.ServiceType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <controls:FuzzyUrlComboBox x:Name="ServiceBox" Grid.Row="4" Grid.Column="4" ItemsSource="{Binding ServiceTypes}" Text="{Binding View.ServiceType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <ui:TextBox x:Name="ServiceFromFine" Grid.Row="4" Grid.Column="4" Visibility="Collapsed" IsReadOnly="True" ToolTip="השירות נקבע לפי הפרופיל ב-Betterway שממנו הגיע הדוח" Text="{Binding View.ServiceType, Mode=OneWay}"/>
                 <TextBlock Grid.Row="5" Grid.Column="0" Style="{StaticResource GridLabelStyle}"><Run Text="תאריך יצירה"/><Run Text=" *" Style="{StaticResource RequiredMarkerStyle}"/></TextBlock>
                 <ui:TextBox Grid.Row="5" Grid.Column="1" Text="{Binding View.CreatedOn, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
                 <TextBlock Grid.Row="6" Grid.ColumnSpan="5" Style="{StaticResource SectionTitleStyle}" Text="פרטי נהג"/>

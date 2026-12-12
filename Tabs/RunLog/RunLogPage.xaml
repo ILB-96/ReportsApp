@@ -70,7 +70,9 @@
                 <ListView x:Name="EntryList" Grid.Row="1" MinHeight="200" SelectionMode="Single"
                           ScrollViewer.HorizontalScrollBarVisibility="Auto"
                           MouseDoubleClick="EntryList_MouseDoubleClick"
-                          ToolTip="לחיצה כפולה פותחת את הקייס ב-CRM (או את הלקוח כשאין קייס)">
+                          PreviewMouseRightButtonDown="EntryList_PreviewMouseRightButtonDown"
+                          KeyDown="EntryList_KeyDown"
+                          ToolTip="לחיצה כפולה פותחת את הקייס ב-CRM (או את הלקוח כשאין קייס). לחיצה ימנית: העתקה. Ctrl+C מעתיק את השורה.">
                     <ListView.View>
                         <GridView>
                             <GridViewColumn Header="זמן" Width="125" DisplayMemberBinding="{Binding TimeText}"/>

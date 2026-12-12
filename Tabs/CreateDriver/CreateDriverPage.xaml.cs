@@ -99,6 +99,7 @@ public partial class CreateDriverPage : Page
     public Task LoadFromCaseAsync(string caseUrl, CreateDriverDraft draft, ReservationReceipt? reservation)
     {
         _report = null;
+        ShowServiceFromFine(false);
         View.TransferText = string.Empty;
         View.ClearFields();
         View.Url = caseUrl;
@@ -126,6 +127,7 @@ public partial class CreateDriverPage : Page
     public Task ShowReportAsync(ExternalReport report, string? crmLink)
     {
         _report = report;
+        ShowServiceFromFine(true);
         View.ClearFields();
         View.Url = crmLink ?? string.Empty;
         View.TransferText = $"הסבה לנהג{(_session.IsActive ? $" {_session.Position}" : "")}: {TransferSession.Describe(report)}";
@@ -164,9 +166,11 @@ public partial class CreateDriverPage : Page
             View.FillFromDraft(draft);
             View.RememberFetch(request.Url, _brandResolver.ServiceTypeFromUrl(request.Url));
 
-            // The fine is Betterway's: its car, number and time (the time decides the contract period).
+            // The fine is Betterway's: its car, number and time (the time decides the contract period), and the
+            // service is the profile it came from.
             if (_report is { } report)
             {
+                View.ServiceType = report.ServiceType;
                 if (string.IsNullOrWhiteSpace(View.CarLicense)) View.CarLicense = FormatPlate(report.PlateNumber);
                 View.ReportNumber = report.ReportNumber ?? View.ReportNumber;
                 View.ReportEndDate = report.DateText;
@@ -178,7 +182,7 @@ public partial class CreateDriverPage : Page
             }
             else
             {
-                var hit = await _lookup.FindExistingDriverAsync(draft.Phone, ct);
+                var hit = await _lookup.FindExistingDriverAsync(draft.Phone, ct, serviceType: View.ServiceType);
                 if (hit is not null) View.FillFromDriver(hit.Driver);
             }
 
@@ -413,9 +417,17 @@ public partial class CreateDriverPage : Page
         _flow.Stop();
     }
 
+    /// <summary>A fine fixes the service (its Betterway profile): shown read-only instead of the picker.</summary>
+    private void ShowServiceFromFine(bool fromFine)
+    {
+        ServiceBox.Visibility = fromFine ? Visibility.Collapsed : Visibility.Visible;
+        ServiceFromFine.Visibility = fromFine ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void Reset()
     {
         _report = null;
+        ShowServiceFromFine(false);
         View.ClearFields();
         View.TransferText = string.Empty;
         DocumentList.ItemsSource = null;

@@ -72,10 +72,21 @@
 
                 <ListView x:Name="ReportList" Grid.Row="1" SelectionMode="Multiple" MinHeight="200"
                           ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                          ScrollViewer.CanContentScroll="True"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.VirtualizationMode="Recycling"
+                          VirtualizingPanel.ScrollUnit="Item"
                           PreviewMouseWheel="ReportList_PreviewMouseWheel"
                           PreviewMouseRightButtonDown="ReportList_PreviewMouseRightButtonDown"
                           SelectionChanged="Reports_SelectionChanged"
                           ButtonBase.Click="ReportList_HeaderClick">
+                    <!-- Only the rows on screen are built: with hundreds of fines, a full list made every tick and filter slow
+                         enough that clicks seemed lost (and a second click undid the first). -->
+                    <ListView.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel/>
+                        </ItemsPanelTemplate>
+                    </ListView.ItemsPanel>
                     <ListView.View>
                         <GridView>
                             <GridViewColumn x:Name="CheckColumn" Width="48">

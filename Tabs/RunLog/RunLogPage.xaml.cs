@@ -144,6 +144,68 @@ public partial class RunLogPage : Page
         catch (Exception ex) { _notifications.Error(ex, "לא ניתן לפתוח את הקישור."); }
     }
 
+    // ---- Copying ----
+
+    /// <summary>Right-click: copy the value under the mouse, the whole row, or the row's CRM links.</summary>
+    private void EntryList_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (e.OriginalSource is not DependencyObject source) return;
+        if (FindParent<ListViewItem>(source) is not { DataContext: RunLogEntry entry } row) return;
+        row.IsSelected = true;
+
+        var cell = (source as TextBlock ?? FindParent<TextBlock>(source))?.Text;
+        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft, PlacementTarget = EntryList };
+        if (!string.IsNullOrWhiteSpace(cell)) menu.Items.Add(CopyItem("העתק", cell));
+        menu.Items.Add(CopyItem("העתק שורה", RowText(entry)));
+        if (entry.CaseUrl.Length > 0) menu.Items.Add(CopyItem("העתק קישור לקייס", entry.CaseUrl));
+        if (entry.CustomerUrl.Length > 0) menu.Items.Add(CopyItem("העתק קישור ללקוח", entry.CustomerUrl));
+        menu.IsOpen = true;
+    }
+
+    private void EntryList_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.C || (Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+        if (EntryList.SelectedItem is not RunLogEntry entry) return;
+        e.Handled = true;
+        Copy(RowText(entry));
+    }
+
+    private MenuItem CopyItem(string header, string text)
+    {
+        var item = new MenuItem { Header = header };
+        item.Click += (_, _) => Copy(text);
+        return item;
+    }
+
+    private void Copy(string text)
+    {
+        try
+        {
+            Clipboard.SetText(text.Trim());
+            _notifications.Info("הועתק.");
+        }
+        catch (Exception ex)
+        {
+            _notifications.Error(ex, "ההעתקה נכשלה.");
+        }
+    }
+
+    private static string RowText(RunLogEntry e) => string.Join("\t",
+        e.TimeText, e.Profile, e.Fine, e.Car, e.Outcome, e.Customer, e.Email, e.Driver, e.Message);
+
+    private static T? FindParent<T>(DependencyObject child) where T : DependencyObject
+    {
+        for (var current = child; current is not null;
+             current = current is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                 ? System.Windows.Media.VisualTreeHelper.GetParent(current)
+                 : LogicalTreeHelper.GetParent(current))
+        {
+            if (current is T found) return found;
+        }
+        return null;
+    }
+
     private void Export_Click(object sender, RoutedEventArgs e)
     {
         if (_shown.Count == 0)

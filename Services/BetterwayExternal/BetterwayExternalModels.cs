@@ -44,6 +44,15 @@ public sealed class ExternalReport
     public BetterwayAccount Account { get; set; }
 
     public string AccountName => BetterwayKeyStore.AccountName(Account);
+    /// <summary>The service (Betterway profile) the fine came from: the driver is created there.</summary>
+    public string ServiceType => Account switch
+    {
+        BetterwayAccount.Autotel => "autotel",
+        BetterwayAccount.Colmobil => "colmobil",
+        BetterwayAccount.GotoLease => "lease",
+        _ => "goto",
+    };
+
     public string DateText => DateTaken.ToString("dd/MM/yyyy HH:mm");
     public string AmountText => $"₪{OriginalAmount:0.##}";
     public string RejectedText => WasRejected ? "נדחה" : "";
