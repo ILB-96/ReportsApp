@@ -301,6 +301,7 @@ public partial class CreateIncident : Page
             if (result is null) throw new InvalidOperationException("CRM did not return the new case's id.");
 
             var inTransfer = InTransfer;
+            var hasReservation = !string.IsNullOrWhiteSpace(View.ReservationNumber);
             View.Clear();
             EndTransferMode();
             FocusHelper.FocusFirstInputLater(this);
@@ -312,7 +313,7 @@ public partial class CreateIncident : Page
 
             // A Betterway transfer continues to Create Customer / Driver from the customer's record;
             // an ordinary case may prepare a driver.
-            if (inTransfer) await _transferFlow.CaseCreatedAsync(result.CustomerUrl, result.CaseUrl);
+            if (inTransfer) await _transferFlow.CaseCreatedAsync(result.CustomerUrl, result.CaseUrl, fromReservation: hasReservation);
             else await PrepareDriverAsync(result.CaseUrl);
         }
         catch (Exception ex)

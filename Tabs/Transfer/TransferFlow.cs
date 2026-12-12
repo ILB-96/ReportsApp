@@ -33,7 +33,11 @@ public sealed class TransferFlow(
     /// The case for the current fine was opened on the case page (a fine that needed review): Create Customer /
     /// Create Driver is filled from the customer's CRM record.
     /// </summary>
-    public Task CaseCreatedAsync(string customerUrl, string caseUrl)
+    /// <param name="fromReservation">
+    /// The case has a back-office reservation number: the driver step opens with the case link, so the
+    /// reservation (dates, address, cost) and the case's responsible driver are read.
+    /// </param>
+    public Task CaseCreatedAsync(string customerUrl, string caseUrl, bool fromReservation = false)
     {
         if (session.Current is not { } report) return Task.CompletedTask;
         session.MarkCaseCreated();
@@ -44,7 +48,7 @@ public sealed class TransferFlow(
             e.CustomerUrl = customerUrl;
             e.Message = "נפתח ידנית בדף הקייס";
         });
-        return OpenTransferPageAsync(report, customerUrl);
+        return OpenTransferPageAsync(report, fromReservation ? caseUrl : customerUrl);
     }
 
     /// <summary>The case page found that the current fine already has a case: logged, and on to the next fine.</summary>
