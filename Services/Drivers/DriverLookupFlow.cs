@@ -71,7 +71,13 @@ public sealed class DriverLookupFlow(
             var subscription = await flexOffice.GetSubscriptionAsync(tab.SubscriptionId, ct);
             var audit = await flexOffice.GetAuditAsync(tab.SubscriptionId, ct);
 
-            var period = FlexOfficeRules.PeriodFor(view.CarLicense, audit, fineTime);
+            // The lookup that found the subscription already knows the period: it stands in when reading the
+            // audit again gives nothing (it happened: the dates stayed empty although the customer was found).
+            var fromAudit = FlexOfficeRules.PeriodFor(view.CarLicense, audit, fineTime);
+            var period = fromAudit ?? tab.Period;
+            AppLog.Info($"FlexOffice period for subscription {CaseSource.ShortId(tab)}: " +
+                        (fromAudit is not null ? "from the audit" : period is not null ? "from the lookup" : "none") +
+                        $" ({audit.Count} audit entries)");
             if (period is null)
             {
                 notifications.Info(UiText.FlexNoHandover(view.CarLicense));

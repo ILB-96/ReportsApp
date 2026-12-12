@@ -119,7 +119,8 @@ public sealed class CaseSourceResolver(ChromeSyncStore store, IServiceProvider s
             IsColmobil: FlexOfficeRules.IsColmobilOrder(s.OrderType),
             Plates: [plate],
             Summary: UiText.FlexLookupChoice(s.CustomerName, FlexOfficeRules.FormatForForm(match.Period.Start),
-                match.Period.End is { } end ? FlexOfficeRules.FormatForForm(end) : null, isPrivate: !s.IsBusiness));
+                match.Period.End is { } end ? FlexOfficeRules.FormatForForm(end) : null, isPrivate: !s.IsBusiness),
+            Period: match.Period);
     }
 
     public static CaseSourceDecision Decide(string? reservationNumber, string? plate, IReadOnlyList<FlexSubscriptionTab> openTabs)
