@@ -36,8 +36,9 @@ public sealed class FlexCustomerFinder(ICaseSourceResolver sourceResolver, IFlex
     {
         var decision = await sourceResolver.ResolveAsync(null, plate, fineTimeInIsrael, ct);
 
-        var tab = decision.Source.Subscription;
-        if (decision.Candidates.Count > 0)
+        // A single candidate needs no choice.
+        var tab = decision.Candidates.Count == 1 ? decision.Candidates[0] : decision.Source.Subscription;
+        if (decision.Candidates.Count > 1)
         {
             var labels = decision.Candidates.Select(UiText.FlexSubscriptionChoice).ToList();
             var picked = await notifications.PickAsync(
