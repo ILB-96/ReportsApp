@@ -72,9 +72,6 @@ public partial class TransferPage : Page
             else CountText.Text = "אין מפתחות Betterway. לחץ על \"מפתחות Betterway\" כדי להוסיף.";
         };
         Unloaded += (_, _) => UnhookHorizontalWheel();
-
-        // Temporary: some clicks on this page are lost; this logs what happens to them.
-        ClickDiagnostics.Attach(this, ReportList, ListCreateCase, SkipUnclear, IncludeRejected, IdCreateCase);
     }
 
     public async Task RefreshAsync()
