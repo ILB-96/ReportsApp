@@ -39,9 +39,22 @@ public sealed class DriverDraftService(
 
         using var crm = new CrmApi(CrmClientFactory.Create(baseUri, cookies));
 
-        var incidentId = crm.ExtractCrmId(request.Url.Trim());
-        var incident = await crm.GetIncidentAsync(incidentId, ct);
-        var (accountId, isLeasing, contactId, partial) = CrmParsers.ParseIncident(incident, brand);
+        // A CRM account link (no case yet, e.g. a Betterway transfer without a case): the customer only.
+        string accountId, contactId;
+        bool isLeasing;
+        DriverData partial;
+        if (IsAccountLink(request.Url))
+        {
+            accountId = crm.ExtractCrmId(request.Url.Trim());
+            (_, isLeasing, contactId, partial) = CrmParsers.ParseIncident(null, brand);
+            isLeasing = true;   // read the account itself, not a responsible contact
+        }
+        else
+        {
+            var incidentId = crm.ExtractCrmId(request.Url.Trim());
+            var incident = await crm.GetIncidentAsync(incidentId, ct);
+            (accountId, isLeasing, contactId, partial) = CrmParsers.ParseIncident(incident, brand);
+        }
 
         if (string.IsNullOrWhiteSpace(accountId))
             throw new UserFacingException("בקייס חסר קישור ללקוח.");
@@ -57,6 +70,11 @@ public sealed class DriverDraftService(
         await Task.WhenAll(accountTask, receiptTask);
 
         var account = await accountTask;
+        var readContact = !isLeasing && !string.IsNullOrWhiteSpace(contactId);
+        var customerId = readContact ? contactId : accountId;
+        var crmCustomerUrl = string.IsNullOrWhiteSpace(customerId)
+            ? ""
+            : $"{baseUri.Scheme}://{baseUri.Authority}/main.aspx?etn={(readContact ? "contact" : "account")}&pagetype=entityrecord&id={customerId.Trim('{', '}')}";
         var reservationReceipt = await receiptTask;
 
         var data = CrmParsers.MergeAccount(partial, account);
@@ -98,11 +116,16 @@ public sealed class DriverDraftService(
             ContractLink = !string.IsNullOrWhiteSpace(data.ReservationNumber) ? "" : data.ContractLink,
             CustomerLink = !string.IsNullOrWhiteSpace(data.ReservationNumber) ? "" : data.CustomerLink,
             PickupLink = !string.IsNullOrWhiteSpace(data.ReservationNumber) ? "" : data.PickupLink,
-            ReturnLink = !string.IsNullOrWhiteSpace(data.ReservationNumber) ? "" : data.ReturnLink
+            ReturnLink = !string.IsNullOrWhiteSpace(data.ReservationNumber) ? "" : data.ReturnLink,
+            CrmCustomerUrl = crmCustomerUrl,
         };
 
         return (driverDraft, reservationReceipt);
     }
+
+    /// <summary>A Dynamics link to an account record (<c>etn=account</c>) rather than a case.</summary>
+    public static bool IsAccountLink(string url) =>
+        url.Contains("etn=account", StringComparison.OrdinalIgnoreCase);
 
     private async Task<ReservationReceipt?> LoadReservationReceiptAsync(
         string brand, string? reservationNumber, CancellationToken ct)

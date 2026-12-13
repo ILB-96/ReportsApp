@@ -18,7 +18,37 @@ public sealed class CrmApi(HttpClient http) : IDisposable
         => GetAsync($"/api/data/v9.0/contacts({accountId})", "account.json", ct);
 
     public Task<Guid?> CreateParkingFineIncidentAsync(ParkingFinePayload payload, CancellationToken ct = default)
-        => PostIncidentAsync(BuildParkingFineIncidentPayload(payload), ct);
+    {
+        var body = BuildParkingFineIncidentPayload(payload);
+        if (Guid.TryParse(payload.DriverContactId, out var driver))
+        {
+            // Both "Responsible Driver" and the form's "Driver" (primarycontactid) hold the same contact.
+            body["c2g_ResponsibleDriver@odata.bind"] = $"/contacts({driver})";
+            body["primarycontactid@odata.bind"] = $"/contacts({driver})";
+        }
+        return PostIncidentAsync(body, ct);
+    }
+
+    /// <summary>The account's active drivers: contacts whose member or parent customer is the account.</summary>
+    public async Task<IReadOnlyList<Reports.Services.Incident.CaseDriver>> GetAccountDriversAsync(string accountId, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(accountId.Trim('{', '}'), out var id)) return [];
+        var filter = Uri.EscapeDataString($"statecode eq 0 and (_c2g_lookupmember_value eq {id} or _parentcustomerid_value eq {id})");
+        using var doc = await GetDocumentAsync(
+            $"/api/data/v9.0/contacts?$select=contactid,fullname,emailaddress1,emailaddress2,c2g_idno,c2g_driverno,c2g_drivinglicenseno&$filter={filter}&$top=50", ct).ConfigureAwait(false);
+        static string S(JsonElement row, string name) =>
+            row.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()?.Trim() ?? "" : "";
+        var drivers = new List<Reports.Services.Incident.CaseDriver>();
+        foreach (var row in doc.RootElement.GetProperty("value").EnumerateArray())
+        {
+            if (!Guid.TryParse(S(row, "contactid"), out var contactId)) continue;
+            var email = S(row, "emailaddress2");
+            if (email.Length == 0) email = S(row, "emailaddress1");
+            drivers.Add(new(contactId, S(row, "fullname"), email,
+                S(row, "c2g_idno").DigitsOnly(), S(row, "c2g_driverno").DigitsOnly(), S(row, "c2g_drivinglicenseno").DigitsOnly()));
+        }
+        return drivers;
+    }
 
     public Task<Dictionary<string, object>?> GetVehicleByPlateAsync(string licensePlate, CancellationToken ct = default)
     {
@@ -35,10 +65,120 @@ public sealed class CrmApi(HttpClient http) : IDisposable
         resp.EnsureSuccessStatusCode();
         var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
 
-        await SaveResponseJsonPrettyAsync(json, outputFileName, ct).ConfigureAwait(false);
-
+        // CRM responses hold customer data: they are not written to disk.
         return JsonSerializer.Deserialize<Dictionary<string, object>>(json);
     }
+
+    // ---- Cases, inboxes and emails ----
+
+    /// <summary>"https://goto.crm4.dynamics.com".</summary>
+    public string OrgRoot => http.BaseAddress is { } b ? $"{b.Scheme}://{b.Authority}" : string.Empty;
+
+    /// <summary>The browser link of a record ("incident", "account", "contact").</summary>
+    public string RecordUrl(string entity, string id) =>
+        $"{OrgRoot}/main.aspx?etn={entity}&pagetype=entityrecord&id={id.Trim('{', '}')}";
+
+    /// <summary>Cases with this fine number, any status (newest first).</summary>
+    public async Task<IReadOnlyList<(Guid Id, string TicketNumber)>> FindIncidentsByReportNumberAsync(
+        string reportNumber, CancellationToken ct = default)
+    {
+        var number = (reportNumber ?? string.Empty).Trim();
+        if (number.Length == 0) return [];
+        var filter = Uri.EscapeDataString($"c2g_reportnumber eq '{number.Replace("'", "''")}'");
+        using var doc = await GetDocumentAsync(
+            $"/api/data/v9.0/incidents?$select=incidentid,ticketnumber&$filter={filter}&$orderby=createdon desc&$top=5", ct).ConfigureAwait(false);
+        var found = new List<(Guid, string)>();
+        foreach (var row in doc.RootElement.GetProperty("value").EnumerateArray())
+            if (Guid.TryParse(row.GetProperty("incidentid").GetString(), out var id))
+                found.Add((id, row.TryGetProperty("ticketnumber", out var t) ? t.GetString() ?? "" : ""));
+        return found;
+    }
+
+    /// <summary>Queues that have an email address (the shared inboxes).</summary>
+    public async Task<IReadOnlyList<(Guid Id, string Name, string Email)>> GetEmailQueuesAsync(CancellationToken ct = default)
+    {
+        using var doc = await GetDocumentAsync(
+            "/api/data/v9.0/queues?$select=queueid,name,emailaddress&$filter=emailaddress ne null and statecode eq 0&$orderby=name", ct).ConfigureAwait(false);
+        var queues = new List<(Guid, string, string)>();
+        foreach (var row in doc.RootElement.GetProperty("value").EnumerateArray())
+            if (Guid.TryParse(row.GetProperty("queueid").GetString(), out var id))
+                queues.Add((id, row.GetProperty("name").GetString() ?? "", row.GetProperty("emailaddress").GetString() ?? ""));
+        return queues;
+    }
+
+    /// <summary>The signed-in CRM user.</summary>
+    public async Task<Guid> WhoAmIAsync(CancellationToken ct = default)
+    {
+        using var doc = await GetDocumentAsync("/api/data/v9.0/WhoAmI", ct).ConfigureAwait(false);
+        return Guid.Parse(doc.RootElement.GetProperty("UserId").GetString()!);
+    }
+
+    /// <summary>
+    /// Creates an email activity from a queue to one record (account / contact / systemuser), optionally regarding
+    /// a case, adds the inline images (referenced in the HTML as "cid:{contentId}") and sends it.
+    /// </summary>
+    public async Task<Guid> SendEmailAsync(Guid fromQueueId, string toEntitySet, string toId, Guid? regardingIncidentId,
+        string subject, string html, IReadOnlyList<(string ContentId, string FileName, byte[] Bytes)> inlineImages,
+        CancellationToken ct = default, IReadOnlyList<(string EntitySet, string Id)>? alsoTo = null)
+    {
+        static Dictionary<string, object> To(string entitySet, string id)
+        {
+            var bind = entitySet switch
+            {
+                "accounts" => "partyid_account@odata.bind",
+                "contacts" => "partyid_contact@odata.bind",
+                "systemusers" => "partyid_systemuser@odata.bind",
+                _ => throw new ArgumentException($"Unsupported recipient {entitySet}"),
+            };
+            return new Dictionary<string, object> { [bind] = $"/{entitySet}({id.Trim('{', '}')})", ["participationtypemask"] = 2 };
+        }
+        var parties = new List<object>
+        {
+            new Dictionary<string, object> { ["partyid_queue@odata.bind"] = $"/queues({fromQueueId})", ["participationtypemask"] = 1 },
+            To(toEntitySet, toId),
+        };
+        foreach (var (set, id) in alsoTo ?? []) parties.Add(To(set, id));
+        var email = new Dictionary<string, object?>
+        {
+            ["subject"] = subject,
+            ["description"] = html,
+            ["email_activity_parties"] = parties,
+        };
+        if (regardingIncidentId is { } incident)
+            email["regardingobjectid_incident_email@odata.bind"] = $"/incidents({incident})";
+
+        var (_, entityUrl) = await PostAsync("/api/data/v9.0/emails", email, ct: ct).ConfigureAwait(false);
+        var emailId = entityUrl is null ? null : ExtractGuidFromEntityUrl(entityUrl);
+        if (emailId is null) throw new HttpRequestException("CRM did not return the new email's id.");
+
+        foreach (var (contentId, fileName, bytes) in inlineImages)
+        {
+            await PostAsync("/api/data/v9.0/activitymimeattachments", new Dictionary<string, object>
+            {
+                ["objectid_activitypointer@odata.bind"] = $"/activitypointers({emailId})",
+                ["objecttypecode"] = "email",
+                ["filename"] = fileName,
+                ["mimetype"] = "image/png",
+                ["attachmentcontentid"] = contentId,
+                ["body"] = Convert.ToBase64String(bytes),
+            }, ct: ct).ConfigureAwait(false);
+        }
+
+        await PostAsync($"/api/data/v9.0/emails({emailId})/Microsoft.Dynamics.CRM.SendEmail",
+            new Dictionary<string, object> { ["IssueSend"] = true }, ct: ct).ConfigureAwait(false);
+        return emailId.Value;
+    }
+
+    private async Task<JsonDocument> GetDocumentAsync(string path, CancellationToken ct)
+    {
+        using var resp = await http.GetAsync(path, ct).ConfigureAwait(false);
+        var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode)
+            throw new HttpRequestException($"CRM GET failed ({(int)resp.StatusCode}): {Shorten(json)}");
+        return JsonDocument.Parse(json);
+    }
+
+    private static string Shorten(string s) => s.Length > 400 ? s[..400] : s;
 
     public async Task<Guid?> PostIncidentAsync(object payload, CancellationToken ct = default)
     {
@@ -57,9 +197,6 @@ public sealed class CrmApi(HttpClient http) : IDisposable
         if (!resp.IsSuccessStatusCode)
             throw new HttpRequestException(
                 $"CRM POST {path} failed ({(int)resp.StatusCode}): {respJson}");
-
-        if (!string.IsNullOrWhiteSpace(outputFileName))
-            await SaveResponseJsonPrettyAsync(respJson, outputFileName, ct).ConfigureAwait(false);
 
         Uri? entityUrl = null;
         if (resp.Headers.TryGetValues("OData-EntityId", out var values))
@@ -84,19 +221,6 @@ public sealed class CrmApi(HttpClient http) : IDisposable
         if (open < 0 || close <= open) return null;
 
         return Guid.TryParse(s.Substring(open + 1, close - open - 1), out var g) ? g : null;
-    }
-
-    private static async Task<string> SaveResponseJsonPrettyAsync(
-        string json, string outputFileName, CancellationToken ct = default)
-    {
-        using var doc = JsonDocument.Parse(json);
-        var pretty = JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions
-        {
-            WriteIndented = true
-        });
-
-        await File.WriteAllTextAsync(outputFileName, pretty, ct).ConfigureAwait(false);
-        return outputFileName;
     }
 
     public async Task<string> ExtractCrmContactId(string urlOrId, CancellationToken ct = default)

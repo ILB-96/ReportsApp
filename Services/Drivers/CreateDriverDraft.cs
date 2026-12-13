@@ -26,4 +26,7 @@ public sealed class CreateDriverDraft
     public required string PickupLink { get; init; }
     public required string ReturnLink { get; init; }
     public required string Brand { get; init; }
+
+    /// <summary>The customer's record in the CRM (account, or the contact when that is what was read); "" if unknown.</summary>
+    public string CrmCustomerUrl { get; init; } = "";
 }

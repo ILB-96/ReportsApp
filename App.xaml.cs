@@ -10,6 +10,10 @@ using Wpf.Ui.Controls;
 using Microsoft.Extensions.Logging;
 using Reports.Services.Agreement;
 using Reports.Services.BetterwayApi;
+using Reports.Services.BetterwayExternal;
+using Reports.Services.Transfer;
+using Reports.Tabs.Transfer;
+using Reports.Tabs.CreateCustomer;
 using Reports.Services.ChromeSync;
 using Reports.Services.Crm;
 using Reports.Services.Deposition;
@@ -110,6 +114,7 @@ public partial class App : Application
                 services.AddSingleton<INotificationService>(sp => sp.GetRequiredService<NotificationService>());
                 services.AddSingleton<UserSettingsService>();
                 services.AddSingleton<CreateDriverPage>();
+                services.AddSingleton<DriverCustomerPage>();
                 services.AddSingleton<CreateDeposition>();
                 services.AddSingleton<IDepositionGenerator, DepositionGenerator>();
                 services.AddSingleton<IDepositionSubmissionService, DepositionSubmissionService>();
@@ -118,11 +123,28 @@ public partial class App : Application
                 services.AddSingleton<IDriverDraftService, DriverDraftService>();
                 services.AddSingleton<IIncidentDraftService, IncidentDraftService>();
                 services.AddSingleton<IIncidentSubmissionService, IncidentSubmissionService>();
+                services.AddSingleton<CaseDriverResolver>();
                 services.AddSingleton<IAgreementSubmissionService, AgreementSubmissionService>();
                 services.AddSingleton<IAgreementDraftService, AgreementDraftService>();
                 
                 services.AddSingleton<IBetterwayVehicleSearch, BetterwayVehicleSearch>();
                 services.AddSingleton<IDriverSubmissionService, DriverSubmissionService>();
+                services.AddSingleton<ICustomerDocuments, CustomerDocuments>();
+
+                // Betterway external API: fine transfers (הסבה).
+                services.AddSingleton<BetterwayKeyStore>();
+                services.AddSingleton<BetterwayKeysDialog>();
+                services.AddHttpClient<IBetterwayExternalClient, BetterwayExternalClient>(c => c.Timeout = TimeSpan.FromMinutes(3));
+                services.AddSingleton<ITransferSubmissionService, TransferSubmissionService>();
+                services.AddSingleton<TransferSession>();
+                services.AddSingleton<Reports.Services.Email.CrmEmailSender>();
+                services.AddSingleton<Reports.Services.Runs.RunLog>();
+                services.AddSingleton<Reports.Services.Incident.AutoCaseService>();
+                services.AddSingleton<Reports.Tabs.RunLog.RunLogPage>();
+                services.AddSingleton<TransferFlow>();
+                services.AddSingleton<Reports.Services.FlexOffice.FlexCustomerFinder>();
+                services.AddSingleton<TransferPage>();
+                services.AddSingleton<CreateCustomerPage>();
                 services.AddSingleton<DriverLookupFlow>();
                 services.AddSingleton<Reports.Services.FlexOffice.ICaseSourceResolver, Reports.Services.FlexOffice.CaseSourceResolver>();
                 services.AddSingleton<ICrmBrandResolver, CrmBrandResolver>();
@@ -172,6 +194,18 @@ public partial class App : Application
                 {
                     c.BaseAddress = new Uri("https://api.betterway.co.il/");
                     c.Timeout = TimeSpan.FromMinutes(2);   // a multi-page contract is a few MB
+                    c.DefaultRequestHeaders.Add("Origin", "https://app.betterway.co.il");
+                    c.DefaultRequestHeaders.Add("Referer", "https://app.betterway.co.il/");
+                });
+                services.AddHttpClient<IBetterwayReportSearch, BetterwayReportSearch>(c =>
+                {
+                    c.BaseAddress = new Uri("https://api.betterway.co.il/");
+                    c.DefaultRequestHeaders.Add("Origin", "https://app.betterway.co.il");
+                    c.DefaultRequestHeaders.Add("Referer", "https://app.betterway.co.il/");
+                });
+                services.AddHttpClient<IBetterwayDriverTransfer, BetterwayDriverTransfer>(c =>
+                {
+                    c.BaseAddress = new Uri("https://api.betterway.co.il/");
                     c.DefaultRequestHeaders.Add("Origin", "https://app.betterway.co.il");
                     c.DefaultRequestHeaders.Add("Referer", "https://app.betterway.co.il/");
                 });

@@ -29,6 +29,29 @@ public sealed class BetterwayTokenProvider(
     private string? _lastRefreshTokenUsed;
     private string? _currentRefreshToken;
 
+    /// <summary>How long a request made right after startup waits for the Chrome extension's first post.</summary>
+    private static readonly TimeSpan FirstSyncWait = TimeSpan.FromSeconds(15);
+
+    private static readonly DateTime AppStartedUtc = System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime();
+
+    /// <summary>
+    /// The refresh token from Chrome. Right after startup the extension may not have posted yet (it posts every
+    /// ~5 s), so a request that early waits for that first post instead of failing.
+    /// </summary>
+    private async Task<string?> WaitForStoreTokenAsync(CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow + FirstSyncWait;
+        while (true)
+        {
+            if (store.GetBetterwayRefreshToken() is { } token) return token;
+            // Past the first half minute, a connected extension with no token means Betterway isn't logged in:
+            // no point waiting. Right after startup its first posts may still lack the token.
+            var justStarted = DateTime.UtcNow - AppStartedUtc < TimeSpan.FromSeconds(30);
+            if ((!justStarted && store.LastSyncUtc is not null) || DateTime.UtcNow >= deadline) return null;
+            await Task.Delay(250, ct);
+        }
+    }
+
     public async Task<string> GetBearerTokenAsync(CancellationToken ct = default)
     {
         if (_accessToken is not null && DateTime.UtcNow < _accessTokenExpiresUtc.AddSeconds(-60))
@@ -42,9 +65,9 @@ public sealed class BetterwayTokenProvider(
 
             // Prefer the rotated token we got back from the last refresh; fall back to the store.
             var refreshToken = _currentRefreshToken
-                ?? store.GetBetterwayRefreshToken()
+                ?? await WaitForStoreTokenAsync(ct)
                 ?? throw new InvalidOperationException(
-                    "No betterway refresh token available. Open the betterway app in Chrome and log in.");
+                    "אין חיבור ל-Betterway: פתח את Betterway ב-Chrome והתחבר (התוסף של Chrome מעביר את החיבור לתוכנה).");
 
             var form = new FormUrlEncodedContent(new[]
             {

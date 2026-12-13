@@ -17,6 +17,7 @@ public abstract class DriverFormViewModel : FormViewModelBase
     public const int UrlStep = 0;
     public const int DriverStep = 1;
     public const int ReservationStep = 2;
+    public const int DocumentsStep = 3;
 
     private string _url = string.Empty;
     private string _serviceType = string.Empty;
@@ -64,6 +65,8 @@ public abstract class DriverFormViewModel : FormViewModelBase
             if (!SetField(ref _source, value ?? CaseSource.None)) return;
             OnPropertyChanged(nameof(SourceText));
             OnPropertyChanged(nameof(SourceVisibility));
+            OnPropertyChanged(nameof(FlexDealUrl));
+            OnPropertyChanged(nameof(FlexDealVisibility));
         }
     }
 
@@ -75,6 +78,26 @@ public abstract class DriverFormViewModel : FormViewModelBase
     };
 
     public Visibility SourceVisibility => Source.Kind == CaseSourceKind.None ? Visibility.Collapsed : Visibility.Visible;
+
+    private string _crmCustomerUrl = string.Empty;
+
+    /// <summary>The customer's record in the CRM (for the "CRM" button).</summary>
+    public string CrmCustomerUrl
+    {
+        get => _crmCustomerUrl;
+        set
+        {
+            if (!SetField(ref _crmCustomerUrl, value ?? string.Empty)) return;
+            OnPropertyChanged(nameof(CrmCustomerVisibility));
+        }
+    }
+
+    public Visibility CrmCustomerVisibility => CrmCustomerUrl.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>The FlexOffice deal (subscription) the details came from, for the "FlexOffice" button.</summary>
+    public string FlexDealUrl => Source.Subscription?.Url ?? string.Empty;
+
+    public Visibility FlexDealVisibility => FlexDealUrl.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>FlexOffice files to download when the driver is created (Create Driver page only).</summary>
     public FlexDownloadPlan? PendingFlexDownload { get; set; }
@@ -167,6 +190,7 @@ public abstract class DriverFormViewModel : FormViewModelBase
 
     public virtual void FillFromDraft(CreateDriverDraft draft)
     {
+        CrmCustomerUrl = draft.CrmCustomerUrl;
         ServiceType = draft.ServiceType;
         ReportStartDate = string.IsNullOrWhiteSpace(ReportStartDate) ? draft.ReportStartDate : ReportStartDate;
         ReportEndDate = draft.ReportEndDate;
@@ -238,6 +262,30 @@ public abstract class DriverFormViewModel : FormViewModelBase
         Brand = brand,
     };
 
+    /// <summary>
+    /// Takes every shared field from another form (switching between Create Driver and Create Customer),
+    /// including where the data came from, and goes to the same step (as far as this form has it).
+    /// </summary>
+    public void CopyFrom(DriverFormViewModel other)
+    {
+        Url = other.Url; ServiceType = other.ServiceType; ReportStartDate = other.ReportStartDate;
+        ReportEndDate = other.ReportEndDate; CarLicense = other.CarLicense; ReservationNumber = other.ReservationNumber;
+        ReportNumber = other.ReportNumber; AccountFullName = other.AccountFullName; DriverId = other.DriverId;
+        DriverLicense = other.DriverLicense; Email = other.Email; Phone = other.Phone; Address = other.Address;
+        House = other.House; City = other.City; PostalCode = other.PostalCode; CreatedOn = other.CreatedOn;
+        LicenseLink = other.LicenseLink; PassportLink = other.PassportLink; ContractLink = other.ContractLink;
+        CustomerLink = other.CustomerLink; PickupLink = other.PickupLink; ReturnLink = other.ReturnLink;
+        ReservationEndDate = other.ReservationEndDate; OriginType = other.OriginType; CarType = other.CarType;
+        OriginAddress = other.OriginAddress; DistanceKm = other.DistanceKm; ReservationCost = other.ReservationCost;
+        Source = other.Source;
+        CrmCustomerUrl = other.CrmCustomerUrl;
+        PendingFlexDownload = other.PendingFlexDownload;
+        if (other.FetchedUrl.Length > 0) RememberFetch(other.FetchedUrl, other.FetchedBrand);
+        else ForgetFetch();
+        ClearErrors();
+        GoToStep(Math.Min(other.CurrentStep, ReservationStep));
+    }
+
     /// <summary>Clears every field (to "", never null) and any validation errors.</summary>
     public virtual void ClearFields(bool keepUrl = false)
     {
@@ -250,6 +298,7 @@ public abstract class DriverFormViewModel : FormViewModelBase
                         string.Empty;
 
         Source = CaseSource.None;
+        CrmCustomerUrl = string.Empty;
         PendingFlexDownload = null;
         ClearErrors();
         ForgetFetch();

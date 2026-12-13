@@ -14,6 +14,8 @@ public static class FileDownloader
     {
         if (string.IsNullOrWhiteSpace(url)) return;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return;
+        // Local paths (C:\..., \\server\..., file:///...) parse as file URIs; they are moved, not downloaded.
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return;
 
         Directory.CreateDirectory(targetFolder);
 
@@ -349,26 +351,33 @@ public static class FileDownloader
     {
         // Source arrives either as a URL to download or a local path to move.
         // Only one produces a file per submission; the other no-ops.
-        await DownloadIfExistsAsync(link.Trim(), accountFolder, prefix);
-        var fileLocation = await MoveIfExistsAsync(link.Trim().Replace("\"", ""), accountFolder, ct);
-
+        link = (link ?? "").Trim();
+        await DownloadIfExistsAsync(link, accountFolder, prefix);
         var targetPdf = Path.Combine(accountFolder, $"{prefix}.pdf");
 
-        var source = Directory.EnumerateFiles(accountFolder)
-            .FirstOrDefault(f =>
-                Path.GetFileNameWithoutExtension(f).Contains(prefix, StringComparison.OrdinalIgnoreCase) &&
-                !f.Equals(targetPdf, StringComparison.OrdinalIgnoreCase));
+        // A file the user picked keeps its own name when moved: it is the source, whatever it is called.
+        var source = await MoveIfExistsAsync(link.Replace("\"", ""), accountFolder, ct);
 
-        if (string.IsNullOrWhiteSpace(source) && string.IsNullOrWhiteSpace(fileLocation))
-            return null;
+        // A download is saved as "{prefix}{ext}" (a .pdf one already is the target).
+        source ??= Directory.EnumerateFiles(accountFolder)
+            .FirstOrDefault(f => Path.GetFileNameWithoutExtension(f).Equals(prefix, StringComparison.OrdinalIgnoreCase));
 
-        if (!string.IsNullOrWhiteSpace(source) && Path.GetExtension(source).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
-            File.Move(source, targetPdf, overwrite: true);
-        else if(!string.IsNullOrWhiteSpace(source))
-            await ImageToPdfAsync(source, targetPdf, deleteOriginal: true, ct);
-        else
-            await ImageToPdfAsync(fileLocation, targetPdf, deleteOriginal: true, ct);
+        return await ToPdfAsync(source, targetPdf, ct);
+    }
 
-        return targetPdf;
+    /// <summary>
+    /// Makes <paramref name="targetPdf"/> from a local file: a PDF is renamed to it (whatever its name was),
+    /// an image is converted into it. Returns the target, or null when there is no file.
+    /// </summary>
+    public static async Task<string?> ToPdfAsync(string? source, string targetPdf, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(source) || !File.Exists(source)) return null;
+        if (Path.GetExtension(source).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Path.GetFullPath(source).Equals(Path.GetFullPath(targetPdf), StringComparison.OrdinalIgnoreCase))
+                File.Move(source, targetPdf, overwrite: true);
+            return targetPdf;
+        }
+        return await ImageToPdfAsync(source, targetPdf, deleteOriginal: true, ct);
     }
 }

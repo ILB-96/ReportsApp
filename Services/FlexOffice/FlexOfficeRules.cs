@@ -144,8 +144,8 @@ public static partial class FlexOfficeRules
     /// </summary>
     public static FlexDocumentChoice ChooseDocuments(VehiclePeriod period, IReadOnlyList<FlexDocument> documents)
     {
-        var pickup = ClosestInspection(documents, "מסירה", period.Plate, period.Start);
-        var ret = period.End is { } end ? ClosestInspection(documents, "החזרה", period.Plate, end) : null;
+        var pickup = ClosestInspection(documents, PickupWords, period.Plate, period.Start);
+        var ret = period.End is { } end ? ClosestInspection(documents, ReturnWords, period.Plate, end) : null;
         return new FlexDocumentChoice(pickup, ret);
     }
 
@@ -243,20 +243,30 @@ public static partial class FlexOfficeRules
     /// <summary>The form's date format.</summary>
     public static string FormatForForm(DateTime time) => time.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
 
-    private static FlexDocument? ClosestInspection(IReadOnlyList<FlexDocument> documents, string kind, string plate, DateTime near)
+    // Forms are named in Hebrew ("מסירה 870-23-703") or English ("Pickup 870-23-703 English").
+    private static readonly string[] PickupWords = ["מסירה", "pickup", "pick up", "pick-up"];
+    private static readonly string[] ReturnWords = ["החזרה", "return", "delivery"];
+
+    private static FlexDocument? ClosestInspection(IReadOnlyList<FlexDocument> documents, string[] kindWords, string plate, DateTime near)
     {
         var plateDigits = Digits(plate);
         return documents
             .Where(d => d.TypeName.Equals("inspection", StringComparison.OrdinalIgnoreCase)
-                        && d.Description.Contains(kind, StringComparison.Ordinal)
-                        && Digits(d.Description) == plateDigits)
+                        && kindWords.Any(w => d.Description.Contains(w, StringComparison.OrdinalIgnoreCase))
+                        && HasPlate(d.Description, plateDigits))
             .OrderBy(d => Math.Abs((d.AddedDate - near).TotalMinutes) > 24 * 60)   // same day first
             .ThenByDescending(d => d.Description.Contains("Hebrew", StringComparison.OrdinalIgnoreCase))
+            .ThenBy(d => d.Description.Contains("English", StringComparison.OrdinalIgnoreCase))   // the Hebrew copy first
             .ThenBy(d => Math.Abs((d.AddedDate - near).TotalMinutes))
             .FirstOrDefault();
     }
 
     private static string FormatPlate(string plate) => plate.Trim();
+
+    /// <summary>The text names this plate (other numbers in it, like a date, don't matter).</summary>
+    private static bool HasPlate(string text, string plateDigits) =>
+        plateDigits.Length > 0 &&
+        (Digits(text) == plateDigits || PlateInTextRegex().Matches(text).Any(m => Digits(m.Value) == plateDigits));
 
     private static string Digits(string? s) => new((s ?? string.Empty).Where(char.IsDigit).ToArray());
 

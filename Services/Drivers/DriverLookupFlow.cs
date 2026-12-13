@@ -30,17 +30,23 @@ public sealed class DriverLookupFlow(
     /// </summary>
     /// <param name="planDownloads">Create Driver page only: plan the contract/handover/return downloads, which
     /// happen when the driver is created (<see cref="DownloadFlexFilesAsync"/>). Other pages only get the dates.</param>
-    public async Task ApplySourceAsync(DriverFormViewModel view, CancellationToken ct = default, bool planDownloads = false)
+    /// <param name="knownSubscription">The subscription is already known (the customer was found through it):
+    /// used as is, without looking or asking again.</param>
+    public async Task ApplySourceAsync(DriverFormViewModel view, CancellationToken ct = default, bool planDownloads = false,
+        Reports.Services.ChromeSync.FlexSubscriptionTab? knownSubscription = null)
     {
         // "תאריך סיום חוזה" (ReportEndDate) holds the fine's date and time and stays that way;
         // it finds the subscription and picks the right handover period.
         DateTime? fineTime = DateInputParser.TryParse(view.ReportEndDate, out var t) ? t : null;
 
-        var decision = await sourceResolver.ResolveAsync(view.ReservationNumber, view.CarLicense, fineTime, ct);
+        var decision = knownSubscription is not null
+            ? new CaseSourceDecision(CaseSource.FlexOffice(knownSubscription), [], 0)
+            : await sourceResolver.ResolveAsync(view.ReservationNumber, view.CarLicense, fineTime, ct);
         view.Source = decision.Source;
 
-        var tab = decision.Source.Subscription;
-        if (decision.Candidates.Count > 0)
+        // A single candidate needs no choice.
+        var tab = decision.Candidates.Count == 1 ? decision.Candidates[0] : decision.Source.Subscription;
+        if (decision.Candidates.Count > 1)
         {
             var labels = decision.Candidates.Select(UiText.FlexSubscriptionChoice).ToList();
             var picked = await notifications.PickAsync(
@@ -66,7 +72,13 @@ public sealed class DriverLookupFlow(
             var subscription = await flexOffice.GetSubscriptionAsync(tab.SubscriptionId, ct);
             var audit = await flexOffice.GetAuditAsync(tab.SubscriptionId, ct);
 
-            var period = FlexOfficeRules.PeriodFor(view.CarLicense, audit, fineTime);
+            // The lookup that found the subscription already knows the period: it stands in when reading the
+            // audit again gives nothing (it happened: the dates stayed empty although the customer was found).
+            var fromAudit = FlexOfficeRules.PeriodFor(view.CarLicense, audit, fineTime);
+            var period = fromAudit ?? tab.Period;
+            AppLog.Info($"FlexOffice period for subscription {CaseSource.ShortId(tab)}: " +
+                        (fromAudit is not null ? "from the audit" : period is not null ? "from the lookup" : "none") +
+                        $" ({audit.Count} audit entries)");
             if (period is null)
             {
                 notifications.Info(UiText.FlexNoHandover(view.CarLicense));
@@ -115,6 +127,23 @@ public sealed class DriverLookupFlow(
     /// The contract is the one whose text names this car — see <see cref="FlexOfficeRules.ChooseContract"/>.
     /// Contracts checked but not used are deleted. Returns false if the user chose to stop.
     /// </summary>
+    /// <summary>
+    /// Copies a freshly downloaded file into Downloads under a name no other file has ("name (1).pdf" when
+    /// taken), so an older file with the same name is never used instead of it.
+    /// </summary>
+    private static string CopyToDownloads(string source)
+    {
+        var folder = FileFinder.DownloadsPath;
+        var name = Path.GetFileNameWithoutExtension(source);
+        var ext = Path.GetExtension(source);
+        var target = Path.Combine(folder, name + ext);
+        for (var i = 1; File.Exists(target); i++)
+            target = Path.Combine(folder, $"{name} ({i}){ext}");
+        Directory.CreateDirectory(folder);
+        File.Copy(source, target);
+        return target;
+    }
+
     public async Task<bool> DownloadFlexFilesAsync(DriverFormViewModel view, Func<IDisposable> showLoading, CancellationToken ct = default)
     {
         var plan = view.PendingFlexDownload;
@@ -145,8 +174,9 @@ public sealed class DriverLookupFlow(
                     AppLog.Info(DescribeContractChoice(plan, scanned, chosen, how));
                     if (chosen is not null)
                     {
-                        contractPath = Path.Combine(FileFinder.DownloadsPath, chosen.Document.FileName);
-                        if (!File.Exists(contractPath)) File.Copy(chosen.LocalPath, contractPath);
+                        // Always a new file: FlexOffice names are generic ("customerContract - <date> - …"), so a
+                        // file with the same name in Downloads may be another customer's contract.
+                        contractPath = CopyToDownloads(chosen.LocalPath);
                         view.ContractLink = contractPath;
                         downloaded.Add(UiText.ContractFromFlex(chosen.Document.AddedDate.ToString("dd/MM/yyyy"), how));
                     }
@@ -159,12 +189,12 @@ public sealed class DriverLookupFlow(
                 // 2. Handover / return forms.
                 if (plan.Pickup is not null && string.IsNullOrWhiteSpace(view.PickupLink))
                 {
-                    view.PickupLink = (await flexOffice.DownloadAsync(plan.Pickup, FileFinder.DownloadsPath, ct)).Path;
+                    view.PickupLink = CopyToDownloads((await flexOffice.DownloadAsync(plan.Pickup, Path.Combine(tempFolder, "pickup"), ct)).Path);
                     downloaded.Add("טופס מסירה");
                 }
                 if (plan.Return is not null && string.IsNullOrWhiteSpace(view.ReturnLink))
                 {
-                    view.ReturnLink = (await flexOffice.DownloadAsync(plan.Return, FileFinder.DownloadsPath, ct)).Path;
+                    view.ReturnLink = CopyToDownloads((await flexOffice.DownloadAsync(plan.Return, Path.Combine(tempFolder, "return"), ct)).Path);
                     downloaded.Add("טופס החזרה");
                 }
             }
@@ -172,11 +202,10 @@ public sealed class DriverLookupFlow(
             view.PendingFlexDownload = null;
             if (downloaded.Count > 0) notifications.Info(UiText.FlexDownloaded(downloaded));
 
+            // A contract naming no plate, chosen by the handover date, is used without asking (the documents step
+            // shows which contract it is). Only a missing contract still asks.
             return match switch
             {
-                ContractMatch.NoPlateClosestToHandover => await notifications.ConfirmAsync(
-                    UiText.ContractUnconfirmedTitle, UiText.ContractUnconfirmed(Path.GetFileName(view.ContractLink)),
-                    UiText.ContinueAnyway, UiText.Cancel),
                 ContractMatch.NotFound => await notifications.ConfirmAsync(
                     UiText.ContractNotFoundTitle, UiText.ContractNotFoundForPlate(plan.Plate),
                     UiText.ContinueWithoutContract, UiText.Cancel),
@@ -215,8 +244,6 @@ public sealed class DriverLookupFlow(
     public async Task FillCompanyAddressAsync(DriverFormViewModel view, CancellationToken ct = default)
     {
         if (!companyRegistry.IsCompanyNumber(view.DriverId)) return;
-        if (!string.IsNullOrWhiteSpace(view.Address) && !string.IsNullOrWhiteSpace(view.House) &&
-            !string.IsNullOrWhiteSpace(view.City) && !string.IsNullOrWhiteSpace(view.PostalCode)) return;
 
         try
         {
@@ -227,10 +254,15 @@ public sealed class DriverLookupFlow(
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(view.Address)) view.Address = found.Street;
-            if (string.IsNullOrWhiteSpace(view.House)) view.House = found.HouseNumber;
-            if (string.IsNullOrWhiteSpace(view.City)) view.City = found.City;
-            if (string.IsNullOrWhiteSpace(view.PostalCode)) view.PostalCode = found.PostalCode;
+            // A company's official address is the registry's: it replaces what the CRM (or an existing
+            // Betterway driver) had, as a whole, so the street and city never come from two places.
+            // A field the registry leaves empty keeps its value.
+            var before = $"{view.Address}|{view.House}|{view.City}|{view.PostalCode}";
+            if (!string.IsNullOrWhiteSpace(found.Street)) view.Address = found.Street;
+            if (!string.IsNullOrWhiteSpace(found.HouseNumber)) view.House = found.HouseNumber;
+            if (!string.IsNullOrWhiteSpace(found.City)) view.City = found.City;
+            if (!string.IsNullOrWhiteSpace(found.PostalCode)) view.PostalCode = found.PostalCode;
+            AppLog.Info($"Company address from the registry: {(before == $"{view.Address}|{view.House}|{view.City}|{view.PostalCode}" ? "same as before" : "replaced the loaded address")}");
 
             notifications.Info(UiText.CompanyAddressFilled($"{found.Street} {found.HouseNumber}, {found.City}"));
         }
@@ -249,24 +281,45 @@ public sealed class DriverLookupFlow(
     /// Searches Betterway by phone. One hit is used automatically (with a short notice);
     /// several hits open a picker. Returns null when nothing was found or the user skipped the picker.
     /// </summary>
-    public async Task<DriverSearchHit?> FindExistingDriverAsync(string? phone, CancellationToken ct = default)
+    /// <summary>
+    /// The Betterway driver with this phone. With several, the one in <paramref name="serviceType"/>'s profile (the
+    /// profile the fine came from) is taken without asking; the user picks only when that profile has none, or
+    /// more than one.
+    /// </summary>
+    public async Task<DriverSearchHit?> FindExistingDriverAsync(string? phone, CancellationToken ct = default,
+        string? serviceType = null)
     {
         if (string.IsNullOrWhiteSpace(phone)) return null;
 
         var result = await driverSearch.SearchAllProfilesAsync(phone.Trim(), ct);
         ct.ThrowIfCancellationRequested();
 
-        switch (result.AllHits.Count)
+        BetterwayProfile? preferred = null;
+        try { if (!string.IsNullOrWhiteSpace(serviceType)) preferred = BetterwayProfileResolver.Resolve(serviceType); }
+        catch (InvalidOperationException) { }
+        var inProfile = preferred is { } p ? result.AllHits.Where(h => h.Profile == p).ToList() : [];
+
+        if (result.AllHits.Count > 1 && inProfile.Count == 1)
+        {
+            AppLog.Info($"{result.AllHits.Count} drivers found; the one in {preferred} (the fine's profile) was taken.");
+            notifications.Info(UiText.DriverFoundIn(inProfile[0].Profile.ToString()));
+            return inProfile[0];
+        }
+
+        // Several in the fine's own profile: the choice is among those.
+        var hits = inProfile.Count > 1 ? inProfile : result.AllHits.ToList();
+
+        switch (hits.Count)
         {
             case 0:
                 return null;
 
             case 1:
                 notifications.Info(UiText.DriverFoundIn(string.Join(", ", result.ProfilesWithMatch)));
-                return result.AllHits[0];
+                return hits[0];
 
             default:
-                var labels = result.AllHits
+                var labels = hits
                     .Select(h => $"{h.Profile} — {h.Driver.Name} (ת.ז. {h.Driver.IdNumber})")
                     .ToList();
                 var index = await notifications.PickAsync(UiText.PickDriverTitle, labels);
@@ -275,7 +328,7 @@ public sealed class DriverLookupFlow(
                     notifications.Info(UiText.DriverPickCancelled);
                     return null;
                 }
-                return result.AllHits[index.Value];
+                return hits[index.Value];
         }
     }
 }

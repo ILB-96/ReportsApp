@@ -11,7 +11,7 @@ public sealed class ChromeTabsListener(ChromeSyncStore store) : BackgroundServic
 {
     private HttpListener? _listener;
 
-    private const string Token = "CHANGE_ME_TO_RANDOM";
+    private const string Token = "NGse31A9RyAaFQ4k9MiHXO7BknmNiG40RvvsjmpLx8k";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

@@ -79,11 +79,13 @@ public sealed class CaseSourceResolver(ChromeSyncStore store, IServiceProvider s
             AppLog.Info($"FlexOffice lookup for plate {plate} at {time:dd/MM/yyyy HH:mm}: {matches.Count} match(es)" +
                         string.Concat(matches.Select(m => $" [{m.Subscription.Id[..Math.Min(8, m.Subscription.Id.Length)]} {m.Subscription.Store}]")));
 
+            // One subscription (business or private) is the answer. Among several, a single business one is.
             var business = matches.Where(m => m.Subscription.IsBusiness).ToList();
-            if (business.Count == 1)
-                return decision with { Source = CaseSource.FlexOffice(ToTab(business[0], plate!)), FoundByLookup = true };
+            var only = matches.Count == 1 ? matches[0] : business.Count == 1 ? business[0] : null;
+            if (only is not null)
+                return decision with { Source = CaseSource.FlexOffice(ToTab(only, plate!)), FoundByLookup = true };
 
-            // Several, or only a private customer's: the user decides.
+            // Several: the user decides.
             return matches.Count == 0
                 ? decision
                 : decision with { Candidates = matches.Select(m => ToTab(m, plate!)).ToList(), FoundByLookup = true };
@@ -119,7 +121,8 @@ public sealed class CaseSourceResolver(ChromeSyncStore store, IServiceProvider s
             IsColmobil: FlexOfficeRules.IsColmobilOrder(s.OrderType),
             Plates: [plate],
             Summary: UiText.FlexLookupChoice(s.CustomerName, FlexOfficeRules.FormatForForm(match.Period.Start),
-                match.Period.End is { } end ? FlexOfficeRules.FormatForForm(end) : null, isPrivate: !s.IsBusiness));
+                match.Period.End is { } end ? FlexOfficeRules.FormatForForm(end) : null, isPrivate: !s.IsBusiness),
+            Period: match.Period);
     }
 
     public static CaseSourceDecision Decide(string? reservationNumber, string? plate, IReadOnlyList<FlexSubscriptionTab> openTabs)

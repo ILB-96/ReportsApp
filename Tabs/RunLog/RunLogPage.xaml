@@ -1,0 +1,96 @@
+<Page x:Class="Reports.Tabs.RunLog.RunLogPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+      xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+      xmlns:controls="clr-namespace:Reports.Controls"
+      FlowDirection="RightToLeft"
+      ScrollViewer.CanContentScroll="False"
+      d:DesignHeight="800"
+      d:DesignWidth="900"
+      Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+      mc:Ignorable="d">
+    <Grid Margin="5">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Shared inboxes the fine emails are sent from -->
+        <ui:Card Padding="16" Margin="0,0,0,10" Background="Transparent">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock Grid.ColumnSpan="5" Margin="0,0,0,8" FontWeight="SemiBold" Text="תיבות מייל משותפות (מהן נשלחים המיילים ללקוחות)"/>
+
+                <TextBlock Grid.Row="1" VerticalAlignment="Center" Margin="0,0,12,0" Text="גוטו"/>
+                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" x:Name="GotoInbox" VerticalAlignment="Center" Opacity="0.85"/>
+                <ui:Button Grid.Row="1" Grid.Column="3" Margin="8,4,0,4" Tag="goto" Content="בחר תיבה" Click="PickInbox_Click"/>
+                <ui:Button Grid.Row="1" Grid.Column="4" Margin="8,4,0,4" Tag="goto" Content="שלח מייל בדיקה" Click="SendSamples_Click"
+                           ToolTip="שולח את 5 התבניות עם דוח לדוגמה מהתיבה שנבחרה אליך (המשתמש המחובר ל-CRM)"/>
+
+                <TextBlock Grid.Row="2" VerticalAlignment="Center" Margin="0,0,12,0" Text="אוטותל"/>
+                <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" x:Name="AutotelInbox" VerticalAlignment="Center" Opacity="0.85"/>
+                <ui:Button Grid.Row="2" Grid.Column="3" Margin="8,4,0,4" Tag="autotel" Content="בחר תיבה" Click="PickInbox_Click"/>
+                <ui:Button Grid.Row="2" Grid.Column="4" Margin="8,4,0,4" Tag="autotel" Content="שלח מייל בדיקה" Click="SendSamples_Click"
+                           ToolTip="שולח את 5 התבניות עם דוח לדוגמה מהתיבה שנבחרה אליך (המשתמש המחובר ל-CRM)"/>
+            </Grid>
+        </ui:Card>
+
+        <!-- The queue runs -->
+        <ui:Card Grid.Row="1" Padding="16" Background="Transparent" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                    <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" Text="הצג"/>
+                    <ComboBox x:Name="OutcomeFilter" MinWidth="220" Height="36" VerticalContentAlignment="Center" SelectionChanged="Filter_Changed"/>
+                    <TextBlock VerticalAlignment="Center" Margin="16,0,8,0" Text="מתאריך"/>
+                    <DatePicker x:Name="FromDate" Width="140" SelectedDateChanged="Filter_Changed"/>
+                    <TextBlock VerticalAlignment="Center" Margin="12,0,8,0" Text="עד"/>
+                    <DatePicker x:Name="ToDate" Width="140" SelectedDateChanged="Filter_Changed"/>
+                    <ui:Button Margin="12,0,0,0" Height="36" Content="רענן" Icon="{ui:SymbolIcon ArrowSync20}" Click="Refresh_Click"/>
+                    <ui:Button Margin="8,0,0,0" Height="36" Content="ייצוא לאקסל" Icon="{ui:SymbolIcon DocumentTable20}" Click="Export_Click"/>
+                </StackPanel>
+
+                <ListView x:Name="EntryList" Grid.Row="1" MinHeight="200" SelectionMode="Single"
+                          ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                          MouseDoubleClick="EntryList_MouseDoubleClick"
+                          PreviewMouseRightButtonDown="EntryList_PreviewMouseRightButtonDown"
+                          KeyDown="EntryList_KeyDown"
+                          ToolTip="לחיצה כפולה פותחת את הקייס ב-CRM (או את הלקוח כשאין קייס). לחיצה ימנית: העתקה. Ctrl+C מעתיק את השורה.">
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn Header="זמן" Width="125" DisplayMemberBinding="{Binding TimeText}"/>
+                            <GridViewColumn Header="פרופיל" Width="105" DisplayMemberBinding="{Binding Profile}"/>
+                            <GridViewColumn Header="מספר דוח" Width="125" DisplayMemberBinding="{Binding Fine}"/>
+                            <GridViewColumn Header="רכב" Width="95" DisplayMemberBinding="{Binding Car}"/>
+                            <GridViewColumn Header="תוצאה" Width="170" DisplayMemberBinding="{Binding Outcome}"/>
+                            <GridViewColumn Header="מייל" Width="60" DisplayMemberBinding="{Binding Email}"/>
+                            <GridViewColumn Header="נהג / לקוח" Width="100" DisplayMemberBinding="{Binding Driver}"/>
+                            <GridViewColumn Header="הערה" Width="300" DisplayMemberBinding="{Binding Message}"/>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+
+                <TextBlock x:Name="CountText" Grid.Row="2" Margin="0,10,0,0" Opacity="0.75"/>
+            </Grid>
+        </ui:Card>
+
+        <controls:LoadingOverlay x:Name="Loading" Grid.RowSpan="2" IsCancelable="True" MinimumShowTimeMilliseconds="250"/>
+    </Grid>
+</Page>

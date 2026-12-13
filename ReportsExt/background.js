@@ -1,5 +1,5 @@
 ﻿const ENDPOINT = "http://127.0.0.1:8765/chrome-sync";
-const TOKEN = "CHANGE_ME_TO_RANDOM";
+const TOKEN = "NGse31A9RyAaFQ4k9MiHXO7BknmNiG40RvvsjmpLx8k";
 
 const WANTED_COOKIE_NAMES = [
     "CrmOwinAuth",

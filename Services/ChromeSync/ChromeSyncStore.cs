@@ -6,7 +6,9 @@ namespace Reports.Services.ChromeSync;
 /// <param name="IsColmobil">True when the page header says "FlexLease Colmobil"; null when the page wasn't readable yet.</param>
 /// <param name="Plates">Plate numbers shown on the page, used to match the tab to a fine.</param>
 /// <param name="Summary">Shown in the picker when FinesDesk found the subscription itself (customer, dates).</param>
-public sealed record FlexSubscriptionTab(string Url, string SubscriptionId, bool? IsColmobil, IReadOnlyList<string> Plates, string? Summary = null);
+/// <param name="Period">When FinesDesk found the subscription itself: the period the car was with the customer.</param>
+public sealed record FlexSubscriptionTab(string Url, string SubscriptionId, bool? IsColmobil, IReadOnlyList<string> Plates, string? Summary = null,
+    Reports.Services.FlexOffice.VehiclePeriod? Period = null);
 
 public sealed class ChromeSyncStore
 {

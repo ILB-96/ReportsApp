@@ -29,7 +29,6 @@ public sealed class GotoTechTokenProvider(ChromeSyncStore store) : IGotoTechToke
     {
         var origin = BoEndpoints.GetOrigin(region);
         var raw = store.GetSessionStorageValue(origin, BoEndpoints.CredentialsSessionKey);
-        Console.WriteLine($"Origin: {origin} Raw: {raw}");
         if (string.IsNullOrWhiteSpace(raw))
             return null;
 
@@ -46,7 +45,6 @@ public sealed class GotoTechTokenProvider(ChromeSyncStore store) : IGotoTechToke
     public string GetToken(BoRegion region)
     {
         var token = GetCredentials(region)?.Token;
-        Console.WriteLine($"Token2: {token}");
 
         if (string.IsNullOrWhiteSpace(token))
             throw new InvalidOperationException(

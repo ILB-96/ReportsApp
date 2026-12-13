@@ -1,14 +1,18 @@
 using System.Windows;
+using Microsoft.Extensions.DependencyInjection;
 using System.Windows.Controls;
 using Reports.Resources;
 using Reports.Services.BetterwayApi;
+using Reports.Services.BetterwayExternal;
 using Reports.Services.ChromeSync;
 using Reports.Services.Crm;
 using Reports.Services.Drivers;
 using Reports.Services.FlexOffice;
 using Reports.Services.Incident;
+using Reports.Services.Transfer;
 using Reports.Services.UI;
 using Reports.Tabs.CreateDriver;
+using Reports.Tabs.Transfer;
 
 namespace Reports.Tabs.CreateIncident;
 
@@ -23,6 +27,12 @@ public partial class CreateIncident : Page
     private readonly DriverLookupFlow _driverLookup;
     private readonly IBetterwayDriverSearch _driverSearch;
     private readonly CreateDriverPage _driverPage;
+    private readonly TransferSession _transfer;
+    private readonly TransferFlow _transferFlow;
+    private readonly CaseDriverResolver _caseDrivers;
+
+    /// <summary>The Betterway fine this case is opened for (null = an ordinary case).</summary>
+    private ExternalReport? _transferReport;
 
     public ChromeSyncStore SyncStore { get; }
     public IReadOnlyList<string> ServiceTypes { get; }
@@ -38,9 +48,13 @@ public partial class CreateIncident : Page
         IFlexOfficeClient flexOffice,
         DriverLookupFlow driverLookup,
         IBetterwayDriverSearch driverSearch,
-        CreateDriverPage driverPage)
+        CreateDriverPage driverPage,
+        TransferSession transfer,
+        TransferFlow transferFlow,
+        CaseDriverResolver caseDrivers)
     {
         InitializeComponent();
+        _caseDrivers = caseDrivers;
 
         _incidentDraftService = incidentDraftService;
         _incidentSubmissionService = incidentSubmissionService;
@@ -50,6 +64,8 @@ public partial class CreateIncident : Page
         _driverLookup = driverLookup;
         _driverSearch = driverSearch;
         _driverPage = driverPage;
+        _transfer = transfer;
+        _transferFlow = transferFlow;
         ServiceTypes = brandResolver.ServiceTypes;
         _brandResolver = brandResolver;
         SyncStore = syncStore;
@@ -63,42 +79,95 @@ public partial class CreateIncident : Page
 
         try
         {
-            using var scope = Loading.BeginScope(UiText.FetchingCase, UiText.MayTakeSeconds, cancelable: true);
-            var ct = scope.Token;
-
-            var request = View.ToDraftRequest();
-
-            // No CRM link: the customer is found in FlexOffice by the car and the fine's time, and the
-            // subscription's own CRM link is used. A pasted link always wins.
-            (FlexSubscriptionTab Tab, bool FoundByLookup)? foundInFlex = null;
-            if (string.IsNullOrWhiteSpace(request.Url))
+            string? existing;
+            using (var scope = Loading.BeginScope(UiText.FetchingCase, UiText.MayTakeSeconds, cancelable: true))
             {
-                var (tab, foundByLookup, crmLink) = await FindCustomerInFlexOfficeAsync(request.Data, ct);
-                foundInFlex = (tab, foundByLookup);
-                request = new CreateIncidentView.IncidentRequestData { Url = crmLink, Data = request.Data };
-                View.Url = crmLink;
+                var ct = scope.Token;
+                var request = View.ToDraftRequest();
+
+                // No CRM link: the customer is found in FlexOffice by the car and the fine's time, and the
+                // subscription's own CRM link is used. A pasted link always wins.
+                (FlexSubscriptionTab Tab, bool FoundByLookup)? foundInFlex = null;
+                if (string.IsNullOrWhiteSpace(request.Url))
+                {
+                    var (tab, foundByLookup, crmLink) = await FindCustomerInFlexOfficeAsync(request.Data, ct);
+                    foundInFlex = (tab, foundByLookup);
+                    request = new CreateIncidentView.IncidentRequestData { Url = crmLink, Data = request.Data };
+                    View.Url = crmLink;
+                }
+
+                var draft = await _incidentDraftService.LoadDraftAsync(request, ct);
+                ct.ThrowIfCancellationRequested();
+
+                if (draft is null)
+                    throw new UserFacingException("לא נמצאו פרטי דוח בטקסט שהודבק. בדוק את הטקסט ונסה שוב.");
+
+                // A case for this fine already exists: stop here (sending checks again).
+                existing = await FindExistingCaseQuietlyAsync(request.Url, draft.ReportNumber, ct);
+                if (existing is null)
+                {
+                    View.DropFlexOffice();   // nothing from a previous case's subscription may carry over
+                    View.FillFromDraft(draft);
+                    View.RememberFetch(request.Url, _brandResolver.ServiceTypeFromUrl(request.Url));
+                    View.CustomerName = await _incidentDraftService.GetCustomerNameAsync(request.Url, View.AccountId, ct);
+                    if (foundInFlex is { } found)
+                        ApplySubscription(found.Tab, found.FoundByLookup);
+                    else
+                        await ApplySourceAsync(ct);
+                    GoTo(1);
+                }
             }
 
-            var draft = await _incidentDraftService.LoadDraftAsync(request, ct);
-            ct.ThrowIfCancellationRequested();
-
-            if (draft is null)
-                throw new UserFacingException("לא נמצאו פרטי דוח בטקסט שהודבק. בדוק את הטקסט ונסה שוב.");
-
-            View.DropFlexOffice();   // nothing from a previous case's subscription may carry over
-            View.FillFromDraft(draft);
-            View.RememberFetch(request.Url, _brandResolver.ServiceTypeFromUrl(request.Url));
-            View.CustomerName = await _incidentDraftService.GetCustomerNameAsync(request.Url, View.AccountId, ct);
-            if (foundInFlex is { } found)
-                ApplySubscription(found.Tab, found.FoundByLookup);
-            else
-                await ApplySourceAsync(ct);
-            GoTo(1);
+            if (existing is not null)
+                await CaseAlreadyExistsAsync(existing);
         }
         catch (Exception ex)
         {
             _notifications.Error(ex, UiText.FetchFailed);
         }
+    }
+
+    /// <summary>The existing case's link, or null; a failed check doesn't block fetching.</summary>
+    private async Task<string?> FindExistingCaseQuietlyAsync(string crmUrl, string? reportNumber, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(reportNumber)) return null;
+        try
+        {
+            return await _incidentSubmissionService.FindExistingCaseAsync(crmUrl, reportNumber, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AppLog.Error(ex, "Existing-case check on fetch");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Opens a case for a Betterway fine (transfer queue): the fine's details stand in for the pasted text.
+    /// The user leaves the CRM link empty to find the customer in FlexOffice, or pastes it, then fetches.
+    /// </summary>
+    public void ShowReport(ExternalReport report)
+    {
+        View.Clear();
+        View.Data = TransferSession.FineText(report);
+        View.TransferText = $"הסבה {_transfer.Position}: {TransferSession.Describe(report)}";
+        _transferReport = report;
+        GoTo(0);
+    }
+
+    private bool InTransfer => _transferReport is not null && ReferenceEquals(_transfer.Current, _transferReport);
+
+    private async void SkipTransfer_Click(object sender, RoutedEventArgs e)
+    {
+        if (!InTransfer) return;
+        EndTransferMode();
+        await _transferFlow.SkipAsync();
+    }
+
+    private void EndTransferMode()
+    {
+        _transferReport = null;
+        View.TransferText = string.Empty;
     }
 
     /// <summary>
@@ -209,49 +278,102 @@ public partial class CreateIncident : Page
     {
         if (!FocusHelper.ValidateAndFocus(this, View, 1)) return;
 
-        // Never send a case without a reason silently.
-        var reasonId = View.ResolveReportReasonId();
-        if (reasonId is null)
-        {
-            // Offer the closest reasons instead of making the user scroll the whole list.
-            var candidates = View.RankReasonCandidates();
-            var items = candidates.Concat([UiText.SearchFullReasonList, UiText.SendWithoutReason]).ToList();
-            var picked = await _notifications.PickAsync(UiText.ReasonNotMatchedTitle, items);
-            if (picked is not int index) return;
-
-            if (index < candidates.Count)
-            {
-                View.ReportReason = candidates[index];
-                reasonId = View.ResolveReportReasonId();
-            }
-            else if (index == candidates.Count)
-            {
-                ReasonBox.OpenList();
-                return;
-            }
-            // else: send without a reason, as the user chose.
-        }
-
         if (!await ConfirmFineInFlexPeriodAsync()) return;
 
         try
         {
-            string? caseUrl;
+            var request = View.ToSubmitRequest();
+            CaseSubmitResult? result = null;
+            string? existing;
+            // Never a second case for the same fine.
             using (Loading.BeginScope(UiText.CreatingCase, UiText.MayTakeSeconds))
+                existing = await _incidentSubmissionService.FindExistingCaseAsync(request.Url, View.ReportNumber);
+
+            CaseDriver? driver = null;
+            if (existing is null)
             {
-                caseUrl = await _incidentSubmissionService.SubmitAsync(View.ToSubmission(reasonId), View.ToSubmitRequest());
+                var (proceed, chosen) = await ChooseCaseDriverAsync(request.Url);
+                if (!proceed) return;
+                driver = chosen;
             }
 
-            View.Clear();
-            FocusHelper.FocusFirstInputLater(this);
-            _notifications.Success(UiText.CaseCreated);
+            using (Loading.BeginScope(UiText.CreatingCase, UiText.MayTakeSeconds))
+            {
+                if (existing is null)
+                {
+                    var email = View.SendEmail
+                        ? new Services.Email.FineEmailData(
+                            FullName: View.CustomerName,
+                            Fine: View.ReportNumber,
+                            Car: View.CarLicense,
+                            When: FineTimeInIsrael(View.ExecutionDate) ?? DateTime.Now,
+                            Reservation: string.IsNullOrWhiteSpace(View.ReservationNumber) ? "ליסינג" : View.ReservationNumber.Trim(),
+                            Address: View.ReportAddress,
+                            Municipality: View.Municipality,
+                            Reason: View.ReportReason,
+                            Amount: View.CostValue)
+                        : null;
+                    result = await _incidentSubmissionService.SubmitAsync(View.ToSubmission(), request, email,
+                        leasing: View.ServiceType is "colmobil" or "lease", driver: driver);
+                }
+            }
 
-            if (caseUrl is not null) await PrepareDriverAsync(caseUrl);
+            if (existing is not null)
+            {
+                await CaseAlreadyExistsAsync(existing);
+                return;
+            }
+            if (result is null) throw new InvalidOperationException("CRM did not return the new case's id.");
+
+            var inTransfer = InTransfer;
+            var hasReservation = !string.IsNullOrWhiteSpace(View.ReservationNumber);
+            View.Clear();
+            EndTransferMode();
+            FocusHelper.FocusFirstInputLater(this);
+            var opened = result.CaseUrl;
+            _notifications.Success(result.EmailNote.Length == 0 ? UiText.CaseCreated : $"{UiText.CaseCreated} מייל: {result.EmailNote}.",
+                new NotificationAction("פתח קייס", () => OpenInBrowser(opened)));
+            if (result.EmailNote.StartsWith("לא נשלח", StringComparison.Ordinal))
+                _notifications.Warning($"הקייס נוצר, אבל המייל {result.EmailNote}");
+
+            // A Betterway transfer continues to Create Customer / Driver from the customer's record;
+            // an ordinary case may prepare a driver.
+            if (inTransfer) await _transferFlow.CaseCreatedAsync(result.CustomerUrl, result.CaseUrl, fromReservation: hasReservation);
+            else await PrepareDriverAsync(result.CaseUrl);
         }
         catch (Exception ex)
         {
             _notifications.Error(ex, UiText.SubmitFailed);
         }
+    }
+
+    /// <summary>
+    /// The responsible driver for a car-sharing case (not FlexOffice): the account's only driver, or the reservation's
+    /// driver; with several and no match, the user picks. False when the user closed the picker (nothing is sent).
+    /// </summary>
+    private async Task<(bool Proceed, CaseDriver? Driver)> ChooseCaseDriverAsync(string crmUrl)
+    {
+        if (View.ServiceType is "colmobil" or "lease" || string.IsNullOrWhiteSpace(View.AccountId)) return (true, null);
+
+        CaseDriverChoice choice;
+        try
+        {
+            using (Loading.BeginScope("מחפש את הנהג ב-CRM...", UiText.MayTakeSeconds))
+                choice = await _caseDrivers.ResolveAsync(crmUrl, View.AccountId, View.ReservationNumber);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error(ex, "Finding the case driver");
+            _notifications.Warning("לא ניתן לבדוק את הנהגים ב-CRM. הקייס ייפתח בלי נהג.");
+            return (true, null);
+        }
+
+        if (choice.Chosen is not null || choice.Drivers.Count == 0) return (true, choice.Chosen);
+
+        var labels = choice.Drivers.Select(d => d.Label).Append("בלי נהג").ToList();
+        var picked = await _notifications.PickAsync("לא ברור מי הנהג בהזמנה. בחר נהג לקייס", labels);
+        if (picked is not { } index) return (false, null);
+        return (true, index < choice.Drivers.Count ? choice.Drivers[index] : null);
     }
 
     /// <summary>
@@ -286,9 +408,36 @@ public partial class CreateIncident : Page
             return;
         }
 
-        (Application.Current.MainWindow as MainWindow)?.NavigateTo(typeof(CreateDriverPage));
+        (Application.Current.MainWindow as MainWindow)?.NavigateTo(typeof(DriverCustomerPage));
+        App.Services.GetRequiredService<DriverCustomerPage>().ShowDriver();
         await _driverPage.LoadFromCaseAsync(caseUrl, draft, reservation);
         _notifications.Info(UiText.DriverFormReady);
+    }
+
+    /// <summary>
+    /// The fine already has a case: in a transfer queue it is logged and the queue moves on; otherwise the user
+    /// may open the existing case.
+    /// </summary>
+    private async Task CaseAlreadyExistsAsync(string caseUrl)
+    {
+        if (InTransfer)
+        {
+            View.Clear();
+            EndTransferMode();
+            _notifications.Info("כבר קיים קייס לדוח הזה. הדוח נרשם בלשונית מעקב, ממשיכים לדוח הבא.");
+            await _transferFlow.CaseExistsAsync(caseUrl);
+            return;
+        }
+
+        if (await _notifications.ConfirmAsync("קייס קיים", "כבר קיים ב-CRM קייס עם מספר הדוח הזה. קייס נוסף לא נפתח.",
+                "פתח את הקייס הקיים", UiText.Cancel))
+            OpenInBrowser(caseUrl);
+    }
+
+    private void OpenInBrowser(string url)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch (Exception ex) { _notifications.Error(ex, "לא ניתן לפתוח את הקישור."); }
     }
 
     private void PreviousPage_Click(object sender, RoutedEventArgs e) => GoTo(0);

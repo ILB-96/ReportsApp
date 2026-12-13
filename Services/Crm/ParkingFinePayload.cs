@@ -14,5 +14,6 @@ public sealed record ParkingFinePayload(
     string ExecutionDate, // c2g_executiondate (UTC)
     int? Store,
     string? Description,
-    string? ServiceType);
+    string? ServiceType,
+    string? DriverContactId = null); // c2g_ResponsibleDriver (a contact)
 }
