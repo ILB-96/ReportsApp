@@ -192,7 +192,7 @@ public partial class RunLogPage : Page
     }
 
     private static string RowText(RunLogEntry e) => string.Join("\t",
-        e.TimeText, e.Profile, e.Fine, e.Car, e.Outcome, e.Customer, e.Email, e.Driver, e.Message);
+        e.TimeText, e.Profile, e.Fine, e.Car, e.Outcome, e.Email, e.Driver, e.Message);
 
     private static T? FindParent<T>(DependencyObject child) where T : DependencyObject
     {

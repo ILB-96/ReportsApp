@@ -80,8 +80,7 @@
                             <GridViewColumn Header="מספר דוח" Width="125" DisplayMemberBinding="{Binding Fine}"/>
                             <GridViewColumn Header="רכב" Width="95" DisplayMemberBinding="{Binding Car}"/>
                             <GridViewColumn Header="תוצאה" Width="170" DisplayMemberBinding="{Binding Outcome}"/>
-                            <GridViewColumn Header="לקוח" Width="120" DisplayMemberBinding="{Binding Customer}"/>
-                            <GridViewColumn Header="מייל" Width="190" DisplayMemberBinding="{Binding Email}"/>
+                            <GridViewColumn Header="מייל" Width="60" DisplayMemberBinding="{Binding Email}"/>
                             <GridViewColumn Header="נהג / לקוח" Width="100" DisplayMemberBinding="{Binding Driver}"/>
                             <GridViewColumn Header="הערה" Width="300" DisplayMemberBinding="{Binding Message}"/>
                         </GridView>
